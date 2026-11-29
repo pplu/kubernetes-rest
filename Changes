@@ -32,7 +32,7 @@ Revision history for Kubernetes-REST
    reads the file named by ENV for sh -c too, and a startup file that
    sources something under $HOME failed under the test's temporary HOME.
 
- - Requires IO::K8s 1.112. IO::K8s 1.109 serialized the JSONSchemaProps
+ - Requires IO::K8s 1.113. IO::K8s 1.109 serialized the JSONSchemaProps
    bounds minimum, maximum and multipleOf as JSON strings, and the API
    server refused every CRD carrying one, also through ensure() with a
    hash.
