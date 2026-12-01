@@ -1,6 +1,6 @@
 package Kubernetes::REST::Kubeconfig;
 # ABSTRACT: Parse kubeconfig files and create Kubernetes::REST instances
-our $VERSION = '1.111';
+our $VERSION = '1.114';
 use Moo;
 use Carp qw(croak);
 use Config ();

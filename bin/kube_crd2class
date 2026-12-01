@@ -7,7 +7,7 @@ use warnings;
 
 use Kubernetes::REST::CLI::Crd2Class;
 
-our $VERSION = '1.111';
+our $VERSION = '1.114';
 
 my $cli = Kubernetes::REST::CLI::Crd2Class->new_with_options;
 exit $cli->run;

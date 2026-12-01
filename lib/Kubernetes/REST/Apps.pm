@@ -1,5 +1,5 @@
 package Kubernetes::REST::Apps;
-our $VERSION = '1.111';
+our $VERSION = '1.114';
 # ABSTRACT: Compatibility helper for deprecated v0 Apps calls
 use Moo;
 extends 'Kubernetes::REST::V0Group';

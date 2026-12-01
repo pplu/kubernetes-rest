@@ -1,5 +1,5 @@
 package Kubernetes::REST::CLI::Cmd::Get;
-our $VERSION = '1.111';
+our $VERSION = '1.114';
 # ABSTRACT: The get command of kube_client
 use Moo;
 use MooX::Cmd;

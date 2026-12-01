@@ -1,5 +1,7 @@
 Revision history for Kubernetes-REST
 
+{{$NEXT}}
+
 1.113     2026-12-01 05:47:20Z
 
  - Exec credential plugins from a kubeconfig run on Windows.

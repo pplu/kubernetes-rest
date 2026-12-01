@@ -1,5 +1,5 @@
 package Kubernetes::REST::CLI::Cmd::Create;
-our $VERSION = '1.111';
+our $VERSION = '1.114';
 # ABSTRACT: The create command of kube_client
 use Moo;
 use MooX::Options;
