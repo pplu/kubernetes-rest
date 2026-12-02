@@ -2,6 +2,10 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - The test suite runs on perl 5.18 to 5.22: t/44_unstructured_fallback.t
+   counted list items with postfix dereference, which perl parses from
+   5.24 on.
+
 1.113     2026-12-01 05:47:20Z
 
  - Exec credential plugins from a kubeconfig run on Windows.
