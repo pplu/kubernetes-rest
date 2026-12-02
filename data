@@ -1,0 +1,18 @@
+---
+class: standard
+completed: 2026-12-02T03:36:25Z
+created: 2026-12-02T03:23:21Z
+id: 83
+priority: high
+started: 2026-12-02T03:36:25Z
+status: done
+tags:
+- tests
+- perl-versions
+title: t/44 uses postfix dereference, a syntax error before perl 5.24
+updated: 2026-12-02T03:36:25Z
+---
+
+CPAN Testers FAIL for 1.113 on perl 5.18.4, 5.20.2 and 5.22.4: t/44_unstructured_fallback.t line 432 uses `$list->items->@*`, which perl before 5.24 does not parse. lib/ itself has no postfix dereference outside POD. Done: the test counts with `@{ ... }` and passes on 5.18, 5.20 and 5.22.
+
+2026-12-02 03:36 Fixed in 46d06dc: smoke 5.18, 5.20, 5.22, 5.40 PASS.
