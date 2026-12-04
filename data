@@ -1,0 +1,37 @@
+---
+claimed_at: 2026-12-04T12:00:56Z
+claimed_by: ct-1204
+class: standard
+completed: 2026-12-04T12:00:56Z
+created: 2026-12-04T08:45:10Z
+id: 84
+priority: high
+started: 2026-12-04T12:00:56Z
+status: done
+tags:
+- cpantesters
+- tests
+title: '1.113 CPAN Testers: t/32 behind a symlinked temp dir, t/34 rename on Windows'
+updated: 2026-12-04T12:00:56Z
+---
+
+Kubernetes::REST 1.113 on CPAN Testers (2026-12-04): 11 FAIL, 112 PASS. t/44 on perl before 5.24 is already fixed (k83); two causes remain.
+
+1. t/32_kubeconfig_relative_paths.t (3 reports: a FreeBSD-based "darwinish" smoker on 5.24 and 5.44, Haiku 5.42): "the reference was made absolute while reading" got '/private/var/folders/.../a/ca.crt', expected '/var/folders/.../a/ca.crt' (Haiku: '/boot/system/cache/tmp/...' against '/tmp/...'). The temp dir sits behind a symlink; the module resolves it, the test compares with the unresolved path. Settle from the documented behaviour which side is right (most likely the test compares against the resolved path of the expected file) and pin it with a test that sets up the symlinked directory itself, so it runs on Linux too.
+2. t/34_token_rotation.t (1 report, Windows 5.42.3): "rename: Permission denied at t/34_token_rotation.t line 260", the test dies without a plan after 10. On Windows an open file cannot be replaced by rename. Find who holds the token file open (the module after reading it, or the test itself); the module closes it right after reading (lib fix), or the test closes its own handle before the rename.
+
+Sample reports (GUID): 682383d0-ef2e-11f1-9658-d572da0c109c (1), 8e43e512-efad-11f1-9f62-8e4efd936e28 (2).
+
+Done: both fixed where they live, tests red before; full suite green; Changes entry for a lib fix.
+
+2026-12-04 08:52 WIP, Ursachen geprüft (Berichte 682383d0, 3fb08b14 ganz gelesen; für t/34 der FAIL 8e43e512 und die PASS 22263e97, a346a206).
+(1) t/32: Das Modul hält die Doku ein. Ein relativ benannter kubeconfig wird über Path::Tiny->absolute absolut, also über Cwd::getcwd, und getcwd liefert das physische Verzeichnis (/private/var/... für TMPDIR unter /var, /boot/system/cache/tmp für /tmp auf Haiku). Die Doku verspricht absolute Pfade auf dieselbe Datei, auch nach einem chdir, keinen bestimmten Wortlaut. Falsch ist der Anspruch in Zeile 270 (Zeichenkettenvergleich). Fix im Test: Vergleich nach Dateiidentität, dazu ein Subtest, der selbst ein Verzeichnis hinter einem Symlink anlegt, damit es auch unter Linux läuft. Kein lib-Fix.
+(2) t/34: Die Vermutung 'offene Datei' trifft nicht zu. AuthTokenFile liest mit slurp_raw, der Handle ist danach geschlossen, und auch der Test hält keinen. Zeile 260 benennt einen Symlink auf ein Verzeichnis per rename auf einen bestehenden um. Unter Win32 legt Perl ihn als Verzeichnis-Symlink an (win32_symlink, SYMBOLIC_LINK_FLAG_DIRECTORY). MoveFileEx ersetzt kein Verzeichnis, und win32_rename bildet den Fehler auf EACCES ab, daher 'Permission denied'. Der Kubelet macht es auf Windows genauso anders: Remove + Symlink statt Rename (pkg/volume/util/atomic_writer.go). Die PASS-Berichte unter Windows überspringen den Subtest (5.24 ohne Win32-symlink, bzw. Nicht-Admin). Fix im Test: beide Kubelet-Wege prüfen; rename nur dort überspringen, wo es einen Link auf ein Verzeichnis nicht ersetzen kann. Kein lib-Fix.
+
+2026-12-04 09:06 Ursache 1 (t/32) committet: 5d8d5e5. Nur Test, kein lib-Fix (das Modul hält die Doku ein). Der neue Subtest mit dem alten Zeichenkettenvergleich war unter Linux rot (got <tmp>/a/ca.crt, expected <tmp>/linked-a/ca.crt). Der alte t/32 mit TMPDIR hinter einem Symlink stellt den Bericht exakt nach (not ok 11). Eine lib-Mutation, die Referenzen relativ lässt, macht die korrigierten Subtests 11 und 12 rot. Volle Suite: Files=80, Tests=1058, PASS.
+
+2026-12-04 09:07 WIP Ursache 2 (t/34): Fix im Test, nicht im lib. Der Subtest mit dem Symlink-Tausch läuft jetzt für beide Wege, mit denen der Kubelet ..data tauscht: rename über den alten Link (POSIX) und entfernen + neu anlegen (Windows-Zweig in atomic_writer.go). Der rename-Weg wird nur übersprungen, wo ein Versuch zeigt, dass rename einen Link auf ein Verzeichnis nicht ersetzen kann, mit Grund im Skip-Text; ausprobiert statt aus $^O geraten, wie es die Datei schon für Symlinks hält. Belegt per Simulation der win32_rename-Semantik (CORE::GLOBAL::rename, wirft EACCES, wenn das Ziel ein Verzeichnis ist): Der alte t/34 stirbt damit unter Linux genau wie im Bericht ('rename: Permission denied at t/34_token_rotation.t line 260', exit 255 'just after 10'). Der neue überspringt rename mit Grund, der Windows-Weg ist grün. Mutation (Inode aus dem Fingerabdruck genommen): beide Wege rot, unter Windows-Semantik der Windows-Weg. Entscheidung: kein Changes-Eintrag, da reine Testkorrektur.
+
+2026-12-04 09:27 Also found: t/08_crd.t gibt in jedem Lauf (auch in allen CPAN-Testers-Berichten) die IO::K8s-Warnung aus 'field spec of My::StaticWebSite is declared { Str => 1 } ... but holds a reference (at key tls)'. Die CRD-Testklasse deklariert spec als Map von Strings, die Fixture enthält aber ein verschachteltes tls. Nicht behoben, außerhalb des Auftrags.
+
+2026-12-04 09:27 Fertig, beide Ursachen behoben, wo sie liegen; beides sind Testkorrekturen, das lib hält sein dokumentiertes Verhalten ein, daher kein Changes-Eintrag. (1) t/32: 5d8d5e5. Vergleich nach Dateiidentität statt Pfad-Schreibweise, dazu ein Subtest hinter einem selbst angelegten symlinkten Verzeichnis; vorher unter Linux rot (TMPDIR hinter Symlink stellt den Bericht exakt nach). (2) t/34: 7acdead. Beide Kubelet-Tauschwege; rename nur übersprungen, wo ein Versuch zeigt, dass es einen Verzeichnis-Link nicht ersetzen kann (Windows); vorher unter simulierter win32_rename-Semantik rot, exakt wie im Bericht. Volle Suite offline: Files=80, Tests=1059, PASS; übersprungen nur t/11 und t/46 (live, kein TEST_KUBERNETES_REST_KUBECONFIG). Für Windows und darwinish/Haiku gibt es hier keine echte Umgebung: bin/smoke mit dem Windows-Smoker (Admin, Symlinks erlaubt) steht noch aus.
