@@ -100,8 +100,8 @@ subtest "build_path: name '0' is a name" => sub {
     my $api = mock_api();
     is($api->build_path($POD_CLASS, namespace => 'default', name => '0'),
         "$PODS/0", 'the object named 0');
-    is($api->build_path($POD_CLASS, namespace => 'default', name => '0', subresource => 'status'),
-        "$PODS/0/status", 'and its status subresource');
+    is(eval { $api->build_path($POD_CLASS, namespace => 'default', name => '0', subresource => 'status') },
+        "$PODS/0/status", 'and its status subresource') or diag $@;
 };
 
 subtest "get, delete and patch by name '0' address .../pods/0" => sub {

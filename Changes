@@ -2,6 +2,26 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - ensure_only: an undef entry in namespaces now means cluster scope only -
+   it prunes cluster-scoped Kinds, and a named namespace prunes only
+   namespaced Kinds. Before, the undef pass listed a namespaced Kind
+   (Role, RoleBinding, ...) across every namespace and deleted labelled
+   objects not in `objects` wherever they were, and every named namespace
+   listed and pruned a cluster-scoped Kind once more. The default
+   namespaces => [undef] therefore no longer prunes namespaced Kinds; a
+   Kind that no namespaces entry applies to is skipped with a warning
+   naming it.
+
+ - ensure_only croaks on an empty-string entry in namespaces before
+   anything is applied; it used to list, and prune, every namespace.
+
+ - A resource or namespace named 0 can be read, changed and deleted: every
+   method tested names for truth. An empty name still croaks before any
+   request, and build_path now croaks on one too instead of returning the
+   collection path - a DELETE there would remove the whole collection.
+
+ - port_forward rejects a port with a trailing newline ("80\n").
+
  - SECURITY: the boolean fields of a kubeconfig (insecure-skip-tls-verify,
    disable-compression, exec provideClusterInfo, preferences colors) are
    read as kubectl reads them. "insecure-skip-tls-verify: no" (likewise n,
