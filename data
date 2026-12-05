@@ -1,0 +1,38 @@
+---
+claimed_at: 2026-12-05T04:35:47Z
+claimed_by: worker-k88
+class: standard
+completed: 2026-12-05T04:35:47Z
+created: 2026-12-05T03:54:39Z
+id: 88
+priority: medium
+started: 2026-12-05T03:55:15Z
+status: done
+tags:
+- deps
+- cleanup
+title: Replace YAML::XS with YAML::PP
+updated: 2026-12-05T04:35:47Z
+---
+
+IO::K8s already requires YAML::PP 0.023. YAML::XS (XS plus libyaml) is used only for Kubeconfig LoadFile, AuthExec Load of the plugin output (an ExecCredential, which is JSON) and the YAML dump in CLI and CLI::Watch. Switch these to YAML::PP and drop YAML::XS from cpanfile. Kubeconfig booleans and the encoding contract (t/24) must stay as they are.
+
+2026-12-05 04:04 Pinning tests first: t/84_kubeconfig_yaml.t (green on YAML::XS: true/false, scalars kept as written, ~/null/empty undef, UTF-8, BOM, non-UTF-8 dies, multi-doc = last doc, duplicate key = last value, empty file skipped, broken YAML names line without quoting it), t/85_auth_exec_output.t and t/86_cli_yaml_output.t (red on YAML::XS where behaviour changes on purpose: AuthExec reads JSON; -o yaml printed '!!perl/scalar:JSON::PP::Boolean 1' and left yes/on bare). Finding: YAML::PP core schema would rewrite unquoted 1.0 -> 1, 0644 -> 644, 012345678901 -> 12345678901 in exec args/env, so Kubeconfig gets a schema that resolves only what YAML::XS resolved.
+
+2026-12-05 04:15 Decisions: (1) Kubeconfig: YAML::PP with a Failsafe schema plus exactly what the old reader resolved (true/false, ~/null/empty -> undef), duplicate_keys => 1, last document of a multi-doc file, UTF-8 decoded strictly, BOM stripped; parse errors name file + line/column, never the line text. (2) cpanfile pins YAML::PP 0.026, not 0.023: duplicate_keys appeared in 0.026 and 0.023 dies on it (verified against both tarballs). (3) AuthExec reads plugin output with JSON::MaybeXS (utf8): ExecCredential is JSON in practice, no type guessing, error does not quote the output. Changed failure mode: YAML-only plugin output now dies 'exec credential output is not JSON'. t/33 fake plugin printed YAML -> now prints JSON. (4) CLI/Watch -o yaml: YAML::PP with IO::K8s to_yaml settings, UTF-8 encoded on print; booleans now true/false instead of '!!perl/scalar:JSON::PP::Boolean 1'.
+
+2026-12-05 04:16 Also found (not fixed, for the dispatcher): (a) t/75_auth_exec.t lines 22 and 73 still use YAML::XS::DumpFile - file belongs to a parallel agent; swap to YAML::PP::DumpFile or t/75 fails without YAML::XS installed. (b) POD now wrong, doc-writer: AuthExec.pm DESCRIPTION line 31 ('output - YAML, which also accepts the JSON...') and Kubeconfig.pm line 527 ('parsed as YAML, which also accepts the JSON...'). No POD mentions YAML::XS. (c) Drift, preserved on purpose per card: insecure-skip-tls-verify: False/no/off load as truthy strings (TLS verification off) while kubectl (YAML 1.1) reads false - security-relevant, candidate ticket. (d) Drift: multi-doc kubeconfig uses the last document (preserved); client-go reads the first - candidate ticket.
+
+2026-12-05 04:16 Done: YAML::XS replaced in Kubeconfig (YAML::PP, text-preserving schema), CLI + CLI::Watch -o yaml (YAML::PP like to_yaml, UTF-8 out), AuthExec (JSON::MaybeXS). cpanfile: YAML::PP 0.026. Tests: new t/84_kubeconfig_yaml.t (green on YAML::XS before the switch, mutation-checked), t/85_auth_exec_output.t, t/86_cli_yaml_output.t (git added); t/14,16,29,31,32,33,34,71 moved to YAML::PP helpers, t/33 plugin prints JSON. prove -lr t/: 85 files, 1115 tests PASS (t/11, t/46 skip: live cluster). t/24 PASS. Also verified t/84-86 + kubeconfig/CLI tests against YAML::PP 0.026. Open: t/75 YAML::XS (other agent), two POD sentences (doc-writer). Not committed.
+
+2026-12-05 04:25 Follow-up 1 (AuthExec not narrowed): verified in client-go master plugin/pkg/client/auth/exec/exec.go:478 - codecs.UniversalDecoder(a.group).Decode(stdout); apimachinery codec_factory.go puts the JSON and the YAML serializer in the recognizer, YAML's RecognizesData answers 'unknown' so it is tried after JSON (recognizer.go). AuthExec now: JSON first, then YAML through the shared kubeconfig reader (new lib/Kubernetes/REST/Kubeconfig/YAML.pm, first document, plain scalars kept as text); only output that is neither dies 'exec credential output is neither JSON nor YAML: it is not valid YAML at line N, column M' / 'it is not UTF-8', never quoting the output. A bare token keeps its old 'did not return token'. t/33's YAML plugin fixture restored to its original.
+
+2026-12-05 04:25 Follow-up 2 (booleans like kubectl, security): clientcmd.Load -> latest.Codec (json serializer, Yaml:true, non-strict) -> sigs.k8s.io/yaml v1.6.0 YAMLToJSON without a target -> go.yaml.in/yaml/v2 v2.4.4 resolve.go: true = y Y yes Yes YES true True TRUE on On ON, false = n N no No NO false False FALSE off Off OFF. Applied only to the bool fields of clientcmd/api/v1/types.go: preferences.colors, cluster insecure-skip-tls-verify and disable-compression, exec provideClusterInfo; normalized to Perl !!1/!!0 at load. Decision: anything else (maybe, 2, a list) croaks 'kubeconfig field <field> of cluster '<name>' is not a boolean: <path>' - kubectl fails the decode into a Go bool the same way. Deviation, my call: 1 and 0 stay accepted (kubectl refuses numbers) because the old reader took them and Perl writes booleans so; the suite's own fixtures do. Quoted forms ('"no"') are read like plain ones - kubectl refuses a string there; the safe direction for false. Test: t/84 checks every false form leaves $api->io->ssl_verify_server true and SSL_verify_mode 1; red on the previous state.
+
+2026-12-05 04:25 Follow-up 3 (multi-document): go-yaml v2 yaml.go Unmarshal 'decodes the first document found' (unmarshal -> p.parse() reads one document), so clientcmd uses the first. Kubeconfig now takes the first; t/84's former 'last document' subtest is rewritten with the reason in a comment (the last-document behaviour was libyaml's scalar-context return, not a decision). Remaining difference: YAML::PP parses all documents, so a syntax error in a later document still fails here while kubectl never reads it.
+
+2026-12-05 04:25 Follow-up 4 (CLI '0'): defined && length instead of truth in CLI/Watch.pm (watch namespace, text output ns/name), CLI.pm (--output name, both branches), CLI/Cmd/Get.pm (name -> get instead of list), CLI/Cmd/Delete.pm (name 0 no longer usage error), CLI/Role/Connection.pm (--context 0). Raw/Create/Crd2Class had no such check. New t/88_cli_zero_names.t (red before, path-level via the mock harness, with regression guards for unset/empty).
+
+2026-12-05 04:26 Follow-up 5: t/75 swapped to YAML::PP::DumpFile; grep -rn YAML::XS lib bin t is empty. prove -lr t/: 86 files, 1133 tests PASS (t/11, t/46 skip: live cluster). t/84/85/86/88/75/25 also PASS against YAML::PP 0.026. POD now wrong (doc-writer): AuthExec.pm:32 and :40-41, Kubeconfig.pm:473 and :537, Kubeconfig file-reading rules undocumented, new Kubernetes::REST::Kubeconfig::YAML has no POD.
+
+Committed locally as 6365c9e
