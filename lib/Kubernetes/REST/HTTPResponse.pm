@@ -1,5 +1,5 @@
 package Kubernetes::REST::HTTPResponse;
-our $VERSION = '1.114';
+our $VERSION = '1.115';
 # ABSTRACT: HTTP response object
 use Moo;
 use Types::Standard qw/Str Int HashRef ArrayRef/;

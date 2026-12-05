@@ -1,5 +1,5 @@
 package Kubernetes::REST::Role::IO;
-our $VERSION = '1.114';
+our $VERSION = '1.115';
 # ABSTRACT: Interface role for HTTP backends
 use Moo::Role;
 

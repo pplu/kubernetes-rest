@@ -1,5 +1,5 @@
 package Kubernetes::REST::Apiextensions;
-our $VERSION = '1.114';
+our $VERSION = '1.115';
 # ABSTRACT: Compatibility helper for deprecated v0 API Extensions calls
 use Moo;
 extends 'Kubernetes::REST::V0Group';

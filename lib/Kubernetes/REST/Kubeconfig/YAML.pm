@@ -1,5 +1,5 @@
 package Kubernetes::REST::Kubeconfig::YAML;
-our $VERSION = '1.114';
+our $VERSION = '1.115';
 # ABSTRACT: The YAML reader for kubeconfig files and exec credential output
 use strict;
 use warnings;

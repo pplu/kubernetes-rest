@@ -1,5 +1,5 @@
 package Kubernetes::REST::CLI::Cmd::Delete;
-our $VERSION = '1.114';
+our $VERSION = '1.115';
 # ABSTRACT: The delete command of kube_client
 use Moo;
 use MooX::Cmd;

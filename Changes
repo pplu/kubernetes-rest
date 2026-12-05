@@ -1,5 +1,7 @@
 Revision history for Kubernetes-REST
 
+{{$NEXT}}
+
 1.114     2026-12-05 20:35:23Z
 
  - Documentation: the tutorial in Kubernetes::REST::Example and the

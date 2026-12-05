@@ -1,5 +1,5 @@
 package Kubernetes::REST::CLI::Watch;
-our $VERSION = '1.114';
+our $VERSION = '1.115';
 # ABSTRACT: CLI for watching Kubernetes resources
 use Moo;
 # protect_argv => 0 so parsed options are removed from @ARGV, leaving the
