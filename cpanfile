@@ -34,5 +34,4 @@ on test => sub {
   # subtest without a plan of its own (perl 5.10 ships 0.72)
   requires 'Test::More', '0.98';
   requires 'Test::Exception';
-  requires 'Test::Warn';
 };

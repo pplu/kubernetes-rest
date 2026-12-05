@@ -2,6 +2,9 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - The test CRD classes declare spec and status as Opaque, so t/08 no
+   longer warns. Test::Warn is no longer a test requirement.
+
  - ensure_only: an undef entry in namespaces now means cluster scope only -
    it prunes cluster-scoped Kinds, and a named namespace prunes only
    namespaced Kinds. Before, the undef pass listed a namespaced Kind
