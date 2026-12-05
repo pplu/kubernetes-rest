@@ -3,10 +3,7 @@ requires 'perl', '5.010';
 
 requires 'LWP::UserAgent';
 requires 'LWP::Protocol::https';
-# SSL_ca accepts certificate handles from 1.973 on, and Kubernetes::REST::LWPIO
-# and Kubernetes::REST::HTTPTinyIO hand it the X509 objects that
-# IO::Socket::SSL::Utils::PEM_string2cert makes of an inline CA PEM.
-requires 'IO::Socket::SSL', '1.973';
+requires 'IO::Socket::SSL';
 requires 'IO::K8s', '1.114';
 # protect_argv, which Kubernetes::REST::CLI::Watch passes on import, first
 # appeared in 4.000.

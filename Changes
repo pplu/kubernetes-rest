@@ -2,10 +2,23 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - Security: an inline CA (ssl_ca_pem, which Kubeconfig sets from
+   certificate-authority-data) is now the only CA a connection trusts.
+   Before, Kubernetes::REST::HTTPTinyIO also trusted the system CA bundle
+   or Mozilla::CA, so a server certificate from any public CA was accepted
+   for the API server as long as the hostname matched;
+   Kubernetes::REST::LWPIO did the same with Mozilla::CA when
+   IO::Socket::SSL found no default CA. Both backends now hand the PEM to
+   IO::Socket::SSL as a private temporary file (mode 0600, removed with
+   the IO object). A host without a CA bundle and without Mozilla::CA no
+   longer fails when a CA is given. A CA bundle with several certificates
+   is trusted in full. ssl_ca_file and ssl_verify_server => 0 are
+   unchanged.
+
  - Requires IO::K8s 1.114.
- - Declares perl 5.010, IO::Socket::SSL 1.973 and MooX::Options 4.000
-   as minimum versions, Test::More 0.98 for the tests, and lists
-   LWP::ConsoleLogger as a suggestion instead of a recommendation.
+ - Declares perl 5.010 and MooX::Options 4.000 as minimum versions,
+   Test::More 0.98 for the tests, and lists LWP::ConsoleLogger as a
+   suggestion instead of a recommendation.
    HTTP::Tiny is recommended at 0.056 instead of 0.054: from there a
    missing ssl_ca_file is an error, not a silent fallback to the system CAs.
  - The test suite runs on perl 5.18 to 5.22: t/44_unstructured_fallback.t
