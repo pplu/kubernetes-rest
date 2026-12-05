@@ -23,7 +23,7 @@ use File::Temp qw(tempdir);
 use File::Path qw(make_path);
 use Config ();
 use Path::Tiny qw(path);
-use YAML::XS ();
+use YAML::PP ();
 
 use_ok('Kubernetes::REST::AuthTokenFile');
 use_ok('Kubernetes::REST::Kubeconfig');
@@ -35,7 +35,7 @@ delete local $ENV{KUBECONFIG};
 # One kubeconfig, one user, reading whatever token file a case points it at.
 sub write_kubeconfig {
     my ($path, $token_file) = @_;
-    YAML::XS::DumpFile($path, {
+    YAML::PP::DumpFile($path, {
         apiVersion => 'v1',
         kind => 'Config',
         'current-context' => 'ctx',

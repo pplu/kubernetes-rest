@@ -29,7 +29,8 @@ sub execute {
     }
 
     my $result;
-    if ($name) {
+    # Defined and non-empty, not true: a resource can be named '0' (k88).
+    if (defined $name && length $name) {
         $result = $root->api->get($kind, $name, namespace => $root->namespace);
     } else {
         $result = $root->api->list($kind, namespace => $root->namespace);

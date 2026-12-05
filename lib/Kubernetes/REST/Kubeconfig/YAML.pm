@@ -7,6 +7,42 @@ use Encode ();
 use YAML::PP;
 use YAML::PP::Schema;
 
+=synopsis
+
+    use Kubernetes::REST::Kubeconfig::YAML;
+
+    my $class = 'Kubernetes::REST::Kubeconfig::YAML';
+    my ($error, $config) = $class->first_document($bytes);
+    die 'config ' . $error if defined $error;
+
+=description
+
+The YAML reader behind L<Kubernetes::REST::Kubeconfig> and
+L<Kubernetes::REST::AuthExec>: a kubeconfig file and the output of an exec
+credential plugin are read through it. It is an internal helper, not a
+public interface - nothing outside this distribution should call it, and its
+shape may change between releases. It is documented so that what those two
+modules promise about parsing can be traced to one place.
+
+It has a schema of its own because the default one of L<YAML::PP> reads more
+than a kubeconfig means. Only C<true> and C<false> resolve to booleans, and
+only C<~>, C<null> and an empty value to C<undef>. Every other plain scalar
+stays exactly the text that was written, as it did with L<YAML::XS>: C<1.0>
+is not rewritten to C<1>, C<0644> is not rewritten to C<644>, and an account
+id such as C<012345678901> in the C<args> of an exec plugin keeps its leading
+zero. The YAML 1.1 boolean spellings (C<yes>, C<no>, C<on>, C<off>, ...) are
+deliberately not resolved here: applied to every scalar they would turn each
+string C<no> or C<on> - a name, an argument - into a boolean. The caller reads
+them in the few fields that are booleans, see
+L<Kubernetes::REST::Kubeconfig/HOW THE FILE IS READ>.
+
+A kubeconfig and a credential can hold tokens and private keys, so the
+reader never quotes the content it was given. A failure is reported as a short
+reason with, where there is one, the position in the text; the message of
+L<YAML::PP> itself repeats the offending line and is not passed on.
+
+=cut
+
 # Shared by Kubernetes::REST::Kubeconfig and Kubernetes::REST::AuthExec (k88):
 # both read a client-go configuration format, both used to go through
 # libyaml, and both must keep every plain scalar the text that was written.
@@ -19,6 +55,17 @@ use YAML::PP::Schema;
 
 sub parser {
     my ($self) = @_;
+
+=method parser
+
+    my $yaml = Kubernetes::REST::Kubeconfig::YAML->parser;
+
+Returns a new L<YAML::PP> object configured with the restricted schema
+described above. A key that appears twice keeps its last value, as it does for
+C<kubectl>, instead of being refused. Every call builds a fresh object.
+
+=cut
+
     my $schema = YAML::PP::Schema->new( boolean => 'perl' );
     $schema->add_resolver(
         tag   => 'tag:yaml.org,2002:null',
@@ -48,6 +95,34 @@ sub parser {
 # YAML::PP's own message is not passed on: it quotes the offending line.
 sub first_document {
     my ($self, $bytes) = @_;
+
+=method first_document
+
+    my ($error, $document) = Kubernetes::REST::Kubeconfig::YAML->first_document($bytes);
+
+Reads the first YAML document out of C<$bytes>, the raw bytes of a file or of
+a plugin's output. Only the first document is returned, as C<client-go> uses only
+the first; a further document is not looked at for its content, but the whole
+text is parsed, so it must still be valid YAML. The bytes are decoded as strict UTF-8 and a leading byte order mark is
+removed first.
+
+Returns two values. On success the first is C<undef> and the second is the
+document - C<undef> as well when the input was empty. On failure it returns
+only the reason, a string for the caller to put into its own C<croak>:
+
+=over
+
+=item * C<is not UTF-8>
+
+=item * C<is not valid YAML>, followed by C< at line N, column M> when
+L<YAML::PP> reported a position
+
+=back
+
+The reason never contains any of the text that was read.
+
+=cut
+
     my $text = eval { Encode::decode( 'UTF-8', $bytes, Encode::FB_CROAK | Encode::LEAVE_SRC ) };
     return 'is not UTF-8' unless defined $text;
     $text =~ s/\A\x{FEFF}//;
@@ -62,3 +137,17 @@ sub first_document {
 }
 
 1;
+
+=seealso
+
+=over
+
+=item * L<Kubernetes::REST::Kubeconfig> - Reads kubeconfig files through it
+
+=item * L<Kubernetes::REST::AuthExec> - Reads exec credential output through it
+
+=item * L<YAML::PP> - The parser underneath
+
+=back
+
+=cut

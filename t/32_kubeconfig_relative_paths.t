@@ -21,7 +21,7 @@ use File::Temp qw(tempdir);
 use File::Path qw(make_path);
 use Cwd qw(getcwd);
 use Path::Tiny qw(path);
-use YAML::XS ();
+use YAML::PP ();
 
 use_ok('Kubernetes::REST::Kubeconfig');
 
@@ -75,7 +75,7 @@ write_file("$tmpdir/shared/ca.crt",       "-----BEGIN CERTIFICATE-----\nSHARED-C
 
 # Both files say "ca.crt" and "client.crt" and mean their own directory.
 my $config_a = "$tmpdir/a/config";
-YAML::XS::DumpFile($config_a, {
+YAML::PP::DumpFile($config_a, {
     apiVersion => 'v1',
     kind => 'Config',
     'current-context' => 'a-ctx',
@@ -141,7 +141,7 @@ YAML::XS::DumpFile($config_a, {
 });
 
 my $config_b = "$tmpdir/b/config";
-YAML::XS::DumpFile($config_b, {
+YAML::PP::DumpFile($config_b, {
     apiVersion => 'v1',
     kind => 'Config',
     'current-context' => 'b-ctx',

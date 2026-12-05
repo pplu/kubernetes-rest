@@ -12,7 +12,11 @@ requires 'Moo';
 requires 'MooX::Cmd';
 requires 'Types::Standard';
 requires 'JSON::MaybeXS';
-requires 'YAML::XS';
+# Kubernetes::REST::Kubeconfig reads kubeconfig files with it and the CLI
+# writes --output yaml with it. 0.026 added duplicate_keys, which the
+# kubeconfig reader passes so a repeated key keeps loading as its last value;
+# 0.023, IO::K8s's minimum, dies on that option.
+requires 'YAML::PP', '0.026';
 requires 'Path::Tiny';
 requires 'Module::Runtime';
 requires 'namespace::clean';

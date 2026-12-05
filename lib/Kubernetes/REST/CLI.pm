@@ -4,7 +4,9 @@ our $VERSION = '1.114';
 use Moo;
 use MooX::Options;
 use MooX::Cmd;
+use Encode ();
 use JSON::MaybeXS;
+use YAML::PP;
 
 with 'Kubernetes::REST::CLI::Role::Connection';
 
@@ -72,6 +74,12 @@ Make a raw call through the v0 compatibility layer.
 
 =head1 GLOBAL OPTIONS
 
+Besides the two below, C<kube_client> takes C<--kubeconfig> and C<--context>
+(short form C<-c>) from L<Kubernetes::REST::CLI::Role::Connection>, which
+documents them. C<--kubeconfig> names the kubeconfig file or a C<:>-separated
+list of them; C<--context> picks a context other than the current one. A
+namespace or context named C<0> is a valid name.
+
 =cut
 
 option namespace => (
@@ -125,6 +133,17 @@ character in print".
 
 =cut
 
+# The YAML writer for --output yaml: the configuration IO::K8s's to_yaml uses,
+# so an object prints the same either way. A string any of the three schemas
+# would read as something else (yes, on, 1.0, 0644) is quoted, which kubectl,
+# reading YAML 1.1, needs; JSON booleans print as true and false.
+has _yaml => (
+    is => 'lazy',
+    init_arg => undef,
+);
+
+sub _build__yaml { YAML::PP->new(schema => [qw( JSON Core YAML1_1 )], boolean => 'JSON::PP') }
+
 sub format_output {
     my ($self, $result) = @_;
     return unless defined $result;
@@ -135,19 +154,19 @@ sub format_output {
         my $data = ref($result) && $result->can('TO_JSON') ? $result->TO_JSON : $result;
         print $self->json->encode($data);
     } elsif ($format eq 'yaml') {
-        require YAML::XS;
         my $data = ref($result) && $result->can('TO_JSON') ? $result->TO_JSON : $result;
-        print YAML::XS::Dump($data);
+        # Characters out of YAML::PP, UTF-8 bytes on STDOUT, as with --output json.
+        print Encode::encode('UTF-8', $self->_yaml->dump_string($data));
     } elsif ($format eq 'name') {
         if (ref($result) && $result->can('items')) {
             for my $item (@{$result->items // []}) {
                 my $meta = $item->metadata;
-                my $ns = $meta->namespace ? $meta->namespace . '/' : '';
+                my $ns = defined $meta->namespace && length $meta->namespace ? $meta->namespace . '/' : '';
                 print $ns, $meta->name, "\n";
             }
         } elsif (ref($result) && $result->can('metadata')) {
             my $meta = $result->metadata;
-            my $ns = $meta->namespace ? $meta->namespace . '/' : '';
+            my $ns = defined $meta->namespace && length $meta->namespace ? $meta->namespace . '/' : '';
             print $ns, $meta->name, "\n";
         }
     } else {

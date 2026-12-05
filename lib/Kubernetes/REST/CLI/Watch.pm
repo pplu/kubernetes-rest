@@ -8,7 +8,9 @@ use Moo;
 # the options stay in @ARGV and `kube_watch -n default Pod` would shift off '-n'
 # instead of 'Pod'.
 use MooX::Options protect_argv => 0;
+use Encode ();
 use JSON::MaybeXS;
+use YAML::PP;
 use POSIX qw(strftime);
 
 with 'Kubernetes::REST::CLI::Role::Connection';
@@ -164,6 +166,15 @@ has _json => (
     default => sub { JSON::MaybeXS->new->canonical->utf8 },
 );
 
+# The configuration IO::K8s's to_yaml uses: JSON booleans print as true and
+# false, and a string YAML 1.1 would read as something else is quoted.
+has _yaml => (
+    is => 'lazy',
+    init_arg => undef,
+);
+
+sub _build__yaml { YAML::PP->new(schema => [qw( JSON Core YAML1_1 )], boolean => 'JSON::PP') }
+
 has _type_filter => (
     is => 'lazy',
     default => sub {
@@ -212,7 +223,9 @@ sub run {
     while (1) {
         $rv = eval {
             $self->api->watch($kind,
-                ($self->namespace ? (namespace       => $self->namespace) : ()),
+                # Defined and non-empty, not true: '0' is a namespace (k88).
+                (defined $self->namespace && length $self->namespace
+                                  ? (namespace       => $self->namespace) : ()),
                 ($rv              ? (resourceVersion => $rv)              : ()),
                 ($self->label     ? (labelSelector   => $self->label)    : ()),
                 ($self->field     ? (fieldSelector   => $self->field)    : ()),
@@ -272,11 +285,10 @@ sub _handle_event {
             object => $event->raw,
         }), "\n";
     } elsif ($self->output eq 'yaml') {
-        require YAML::XS;
-        print YAML::XS::Dump({
+        print Encode::encode('UTF-8', $self->_yaml->dump_string({
             type   => $type,
             object => $event->raw,
-        });
+        }));
         print "---\n";
     } else {
         $self->_print_text($event);
@@ -298,7 +310,7 @@ sub _print_text {
 
     my $name = eval { $obj->metadata->name }      // '?';
     my $ns   = eval { $obj->metadata->namespace }  // '';
-    my $qualified = $ns ? "$ns/$name" : $name;
+    my $qualified = length $ns ? "$ns/$name" : $name;
 
     # Try to get a useful status hint
     my $hint = '';

@@ -61,7 +61,8 @@ has api => (
         # default rather than being overridden by a home-directory guess.
         my $kc = Kubernetes::REST::Kubeconfig->new(
             (defined $self->kubeconfig ? (kubeconfig_path => $self->kubeconfig) : ()),
-            ($self->context ? (context_name => $self->context) : ()),
+            # Defined and non-empty, not true: a context can be named '0' (k88).
+            (defined $self->context && length $self->context ? (context_name => $self->context) : ()),
         );
         return $kc->api;
     },

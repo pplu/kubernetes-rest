@@ -2,6 +2,36 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - SECURITY: the boolean fields of a kubeconfig (insecure-skip-tls-verify,
+   disable-compression, exec provideClusterInfo, preferences colors) are
+   read as kubectl reads them. "insecure-skip-tls-verify: no" (likewise n,
+   off, False, FALSE, ...) used to be the string "no", true in Perl, and
+   switched TLS verification off; it now keeps verification on. A value
+   that is no boolean ("maybe", 2) now dies naming the field and the file
+   instead of counting as true. 1 and 0 stay accepted.
+
+ - YAML::XS is no longer a dependency; YAML::PP 0.026 replaces it. Plain
+   kubeconfig values stay the text written (1.0, 0644, 012345678901 are
+   not rewritten). A kubeconfig that is not UTF-8 or not valid YAML dies
+   naming the file (and the line and column), without quoting its content.
+   A kubeconfig with several YAML documents is read as its first document,
+   as client-go reads it; it used to be the last.
+
+ - Kubernetes::REST::AuthExec reads the plugin's output as JSON and,
+   failing that, as YAML, as client-go does. Output that is neither now
+   dies with "exec credential output is neither JSON nor YAML" without
+   quoting it.
+
+ - kube_client and kube_watch "-o yaml" print booleans as true/false
+   instead of "!!perl/scalar:JSON::PP::Boolean 1", and quote strings
+   kubectl would read as something else (yes, on, 1.0); the output is the
+   same as IO::K8s's to_yaml.
+
+ - kube_client and kube_watch take 0 as a namespace, resource name or
+   context: "get Pod 0" fetches the Pod named 0 instead of listing,
+   "delete Pod 0" deletes it instead of printing the usage, "-n 0" and
+   "--context 0" are no longer dropped.
+
  - Security: an inline CA (ssl_ca_pem, which Kubeconfig sets from
    certificate-authority-data) is now the only CA a connection trusts.
    Before, Kubernetes::REST::HTTPTinyIO also trusted the system CA bundle

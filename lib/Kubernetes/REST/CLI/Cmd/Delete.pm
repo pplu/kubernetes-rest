@@ -22,7 +22,8 @@ sub execute {
 
     my ($kind, $name) = @$args;
 
-    unless ($kind && $name) {
+    # A name is there when it is non-empty, not when it is true: '0' is one (k88).
+    unless ($kind && defined $name && length $name) {
         print STDERR "Usage: kube_client delete <Kind> <name>\n";
         return 1;
     }
