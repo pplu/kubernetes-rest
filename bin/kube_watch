@@ -63,8 +63,9 @@ Field selector to filter resources (e.g., C<status.phase=Running>).
 =item B<-T>, B<--event_type>=TYPES
 
 Comma-separated list of event types to show. Valid types: C<ADDED>,
-C<MODIFIED>, C<DELETED>, C<BOOKMARK>, C<ERROR>. By default all types
-are shown.
+C<MODIFIED>, C<DELETED>, C<ERROR>. By default all types are shown.
+C<BOOKMARK> events are consumed by the client to advance the resume point
+and are never shown.
 
 =item B<-N>, B<--names>=REGEX
 

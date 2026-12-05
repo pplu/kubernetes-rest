@@ -22,7 +22,7 @@ with 'Kubernetes::REST::CLI::Role::Connection';
 
 =head1 DESCRIPTION
 
-L<MooX::Options>-based class that powers the L<kube_watch> CLI tool. Uses L<Kubernetes::REST::CLI::Role::Connection> for shared kubeconfig/auth handling.
+L<MooX::Options>-based class that powers the C<kube_watch> CLI tool. Uses L<Kubernetes::REST::CLI::Role::Connection> for shared kubeconfig/auth handling.
 
 =cut
 
@@ -84,8 +84,9 @@ option event_type => (
 
 Comma-separated list of watch event types to show, e.g. C<ADDED,DELETED>.
 Matched case-insensitively (values are uppercased before comparing) against
-C<ADDED>, C<MODIFIED>, C<DELETED>, C<ERROR>, and C<BOOKMARK>. Omit to show all
-event types.
+C<ADDED>, C<MODIFIED>, C<DELETED>, and C<ERROR>. Omit to show all event types.
+C<BOOKMARK> events are consumed by L<Kubernetes::REST/watch> to advance the
+resume point and never reach this filter, so listing them shows nothing.
 
 Short option: C<-T>
 

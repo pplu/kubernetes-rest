@@ -17,6 +17,10 @@ Every code snippet is ready to copy-paste into a script once you have a
 running cluster and the Perl dependencies installed. A comprehensive
 runnable demo script is included in C<eg/demo.pl>.
 
+The snippets assume a script that starts with C<use strict; use warnings;>
+and C<use feature 'say';> (or C<use v5.10>, or any later C<use v5.xx>). A
+module a snippet needs beyond that is loaded in the snippet itself.
+
 =head1 CLUSTER SETUP
 
 L<Kubernetes::REST> works with any Kubernetes cluster. Below are setup
@@ -39,7 +43,7 @@ inside a Docker container or VM.
     # Verify
     minikube status
 
-Minikube uses self-signed certificates and token authentication. The
+Minikube uses a self-signed CA and client-certificate authentication. The
 kubeconfig context is named C<minikube>.
 
 B<NodePort access:>
@@ -71,7 +75,9 @@ B<Key differences from Minikube:>
 
 =over 4
 
-=item * Kubeconfig lives at C</etc/rancher/k3s/k3s.yaml> (not C<~/.kube/config>)
+=item * Kubeconfig lives at C</etc/rancher/k3s/k3s.yaml> (not C<~/.kube/config>),
+and is readable by root only unless K3s was installed with
+C<K3S_KUBECONFIG_MODE="644"> - hence the copy above
 
 =item * The server endpoint is C<https://127.0.0.1:6443>
 
@@ -106,7 +112,10 @@ Good for CI and testing.
     # Create cluster
     kind create cluster --name perl-test
 
-    # Context is named: kind-perl-test
+The context is named C<kind-perl-test>:
+
+    use Kubernetes::REST::Kubeconfig;
+
     my $api = Kubernetes::REST::Kubeconfig->new(
         context_name => 'kind-perl-test',
     )->api;
@@ -213,7 +222,9 @@ If you have multiple contexts:
 
 =head1 GETTING A SINGLE RESOURCE
 
-C<get()> returns a fully typed L<IO::K8s> object:
+C<get()> returns a fully typed L<IO::K8s> object. C<my-pod> stands for a Pod
+of yours here and in the examples below - take a name from
+C<kubectl get pods>:
 
     my $pod = $api->get('Pod', 'my-pod', namespace => 'default');
 
@@ -252,6 +263,7 @@ C<get()> returns a fully typed L<IO::K8s> object:
             'database.host' => 'postgres.perl-test.svc.cluster.local',
             'database.port' => '5432',
             'app.debug'     => 'true',
+            'nginx.conf'    => "server {\n    listen 80;\n    location / { return 200 \"ok\\n\"; }\n}\n",
         },
     ));
 
@@ -290,6 +302,11 @@ Set default resource limits for all containers in a namespace:
     ));
 
 =head2 Deployment with volumes, probes, and ServiceAccount
+
+The Pods mount the C<app-config> ConfigMap, read C<db-credentials> and claim
+the C<my-storage> volume, so create those (the ConfigMap, Secret and
+PersistentVolumeClaim sections) first, or the Pods stay in C<Pending> or
+C<ContainerCreating>.
 
     my $deploy = $api->create($api->new_object(Deployment =>
         metadata => {
@@ -583,7 +600,8 @@ An array of precise operations for surgical edits.
         type      => 'json',
         patch     => [
             { op => 'replace', path => '/spec/replicas', value => 3 },
-            { op => 'add', path => '/metadata/labels/version', value => '2.0' },
+            # the Deployment above has no labels yet, so add the whole map
+            { op => 'add', path => '/metadata/labels', value => { version => '2.0' } },
         ],
     );
 
@@ -655,18 +673,25 @@ desired state:
 
 =head1 ERROR HANDLING
 
-C<create()> croaks if the resource already exists. Use C<eval> to handle
-this gracefully:
+An HTTP error status from the API server dies with a
+L<Kubernetes::REST::APIError>, which stringifies to the usual message and
+knows the status: C<create()> answers C<409> if the resource already exists.
+Use C<eval> and look at the error to handle this gracefully:
 
     my $ns = eval {
         $api->create($api->new_object(Namespace =>
             metadata => { name => 'perl-test' },
         ));
     };
-    if ($@) {
+    if (my $err = $@) {
+        die $err unless ref $err && $err->isa('Kubernetes::REST::APIError')
+            && $err->is_conflict;
         say "Already exists, fetching instead";
         $ns = $api->get('Namespace', 'perl-test');
     }
+
+C<< $api->ensure($object) >> does this create-or-update dance for you; see
+L<Kubernetes::REST/ensure>.
 
 =head1 SERIALIZATION
 
@@ -675,6 +700,7 @@ Every L<IO::K8s> object can be serialized to JSON or YAML:
     my $pod = $api->get('Pod', 'my-pod', namespace => 'perl-test');
 
     # To JSON
+    use JSON::MaybeXS ();
     my $json = JSON::MaybeXS->new(
         canonical => 1, pretty => 1, utf8 => 1,
     )->encode($pod->TO_JSON);
@@ -707,6 +733,11 @@ This is the foundation for building Kubernetes controllers.
         },
     );
 
+The object of an C<ADDED>, C<MODIFIED> or C<DELETED> event is a typed
+L<IO::K8s> object. An C<ERROR> event carries the Kubernetes C<Status> as a
+plain hashref instead, so a handler that calls methods on every
+C<< $event->object >> has to leave those out, as the loop below does.
+
 =head2 Resumable watch loop
 
     # Watch indefinitely, surviving timeouts and disconnects
@@ -718,6 +749,8 @@ This is the foundation for building Kubernetes controllers.
                 resourceVersion => $rv,
                 on_event        => sub {
                     my ($event) = @_;
+                    # the 410 below arrives here first, as an ERROR event
+                    return if $event->type eq 'ERROR';
                     say $event->type . ": " . $event->object->metadata->name;
                 },
             );
@@ -789,8 +822,9 @@ current state as C<ADDED> events. See L<Kubernetes::REST/watch> for the details.
     $api->delete('Deployment', 'my-app',    namespace => 'perl-test');
     $api->delete('Namespace',  'perl-test');
 
-When cleaning up a full namespace, delete dependent resources first to
-avoid errors (e.g. delete the RoleBinding before the Role it references):
+When cleaning up a full namespace, delete dependent resources first, so
+nothing is left pointing at an object that is already gone (e.g. delete the
+RoleBinding before the Role it references):
 
     for my $r (
         ['CronJob',              'scheduled-job'],
@@ -809,6 +843,11 @@ avoid errors (e.g. delete the RoleBinding before the Role it references):
         eval { $api->delete($kind, $name, namespace => 'perl-test') };
     }
     eval { $api->delete('Namespace', 'perl-test') };
+
+Deleting a C<Job> this way leaves the Pods it created behind (the server's
+default for a Job is to orphan them) until the namespace itself goes. To take
+them along, pass C<< propagationPolicy => 'Background' >>; see
+L<Kubernetes::REST/delete>.
 
 =head1 RESOURCE QUOTA INSPECTION
 
@@ -883,8 +922,8 @@ for C<api_version> and C<resource_plural>:
         resource_plural => 'staticwebsites';
     with 'IO::K8s::Role::Namespaced';
 
-    k8s spec   => { Str => 1 };
-    k8s status => { Str => 1 };
+    k8s spec   => Opaque;
+    k8s status => Opaque;
     1;
 
 Key points:
@@ -899,7 +938,10 @@ Key points:
 
 =item * Apply C<IO::K8s::Role::Namespaced> for namespace-scoped CRDs
 
-=item * C<spec> and C<status> are opaque hashrefs (C<< { Str => 1 } >>)
+=item * C<spec> and C<status> are opaque hashrefs (C<Opaque>): their values keep
+the JSON type they were given, so C<replicas =E<gt> 2> stays a number and
+C<JSON::PP::true> a boolean. A C<< { Str => 1 } >> map would send every scalar
+as a JSON string, and the API server refuses that for an integer field
 
 =back
 
@@ -947,7 +989,7 @@ Once registered, CRDs work exactly like built-in resources:
     ));
 
     # Get
-    my $site = $api->get('StaticWebSite', 'my-blog', namespace => 'default');
+    $site = $api->get('StaticWebSite', 'my-blog', namespace => 'default');
     say $site->spec->{domain};    # blog.example.com
 
     # List
@@ -996,9 +1038,11 @@ L<Kubernetes::REST/patch_status> or L<Kubernetes::REST/update_status>:
         patch     => { status => { readyReplicas => 2, url => 'blog.example.com' } },
     );
 
-    # Full replace, like update() but scoped to status.
-    $site->status({ readyReplicas => 2, url => 'blog.example.com' });
-    $updated = $api->update_status($site);
+    # Full replace, like update() but scoped to status. It needs the current
+    # resourceVersion (409 otherwise), so continue from the object the patch
+    # just returned, not from the older $site.
+    $updated->status({ readyReplicas => 2, url => 'blog.example.com' });
+    $updated = $api->update_status($updated);
 
 The built-in kinds (C<Pod>, C<Node>, C<Deployment>, ...) have always worked
 this way -- see L</INSPECTING POD STATUS> for reading one. Any controller

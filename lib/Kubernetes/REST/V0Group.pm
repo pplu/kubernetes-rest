@@ -6,8 +6,33 @@ use Carp qw(croak carp);
 use IO::K8s ();
 
 has api => (is => 'ro', required => 1);
+
+=attr api
+
+Required. The L<Kubernetes::REST> client every translated call is dispatched
+to. Set by the group accessors of L<Kubernetes::REST> (C<< $api->Core >> and
+the like).
+
+=cut
+
 has group => (is => 'ro', required => 1);
+
+=attr group
+
+Required. The v0 group name, such as C<Core>, C<Apps> or C<RbacAuthorization>,
+which selects where the resource classes are looked up. Every group subclass
+(L<Kubernetes::REST::Core>, L<Kubernetes::REST::Apps>, ...) sets its own
+default.
+
+=cut
+
 has version => (is => 'ro', default => sub { 'v1' });
+
+=attr version
+
+The API version segment of the resource classes. Defaults to C<v1>.
+
+=cut
 
 # Kinds whose own name ends in Status - ComponentStatus is the only built-in
 # one. _parse_method's non-greedy resource capture would otherwise read
@@ -232,11 +257,8 @@ sub can {
 
 1;
 
-=encoding UTF-8
-
 =head1 SYNOPSIS
 
-    # This API is deprecated - use the new API instead
     my $api = Kubernetes::REST->new(...);
 
     # Old way (deprecated):
@@ -298,8 +320,16 @@ the only built-in one - is kept whole: C<ListComponentStatus> and
 C<ReadComponentStatus> resolve the C<ComponentStatus> Kind itself, not a
 C<Status> subresource of a C<Component>.
 
-=head1 SEE ALSO
+=seealso
 
-L<Kubernetes::REST>
+=over
+
+=item * L<Kubernetes::REST> - Main module with v1 API
+
+=item * L<Kubernetes::REST/"UPGRADING FROM 0.02"> - Migration guide
+
+=item * L<Kubernetes::REST::Core> - One of the 17 group classes built on this one
+
+=back
 
 =cut

@@ -291,7 +291,7 @@ has resource_map_from_cluster => (is => 'ro', default => sub { 1 });
 
 =attr resource_map_from_cluster
 
-Boolean. If true, dynamically loads the resource map from the cluster's OpenAPI spec. Defaults to C<1>.
+Boolean. If true, builds the resource map from the cluster's aggregated discovery documents (see L</fetch_resource_map>). Defaults to C<1>.
 
 Set to C<0> to use L<IO::K8s> built-in resource map instead (faster startup, but may not match your cluster version).
 
@@ -399,7 +399,7 @@ has cluster_version => (
 
 =attr cluster_version
 
-Read-only. The Kubernetes cluster version string (e.g., C<v1.31.0>). Fetched automatically from the C</version> endpoint when first accessed.
+Read-only. The Kubernetes cluster version string (e.g., C<v1.31.0>). Fetched automatically from the C</version> endpoint when first accessed. It is C<unknown> when that endpoint answers with an error status or no C<gitVersion>.
 
 =cut
 
@@ -1446,7 +1446,8 @@ A name that resolves to L<IO::K8s::Unstructured> (see L</expand_class>)
 croaks, before the spec is fetched: that class declares only C<apiVersion>,
 C<kind> and C<metadata> and keeps every other field untyped, so it has no
 local schema to compare. L</schema_for> still answers the cluster's
-definition for such a name.
+definition for such a name. It also croaks C<Schema not found for NAME> when
+the cluster has no definition for the class.
 
 =cut
 
@@ -1912,6 +1913,8 @@ sub build_path {
 
 Build the REST API URL path for a resource class. Takes a fully-qualified class name (from C<expand_class>) and optional C<name>/C<namespace> arguments.
 
+The path comes from the class: its C<api_version> (a slash means a grouped API, C</apis/...>, none means core, C</api/...>), whether it consumes C<IO::K8s::Role::Namespaced>, and the resource segment from its C<resource_plural> when it defines one, otherwise from a pluralisation heuristic (C<...ss/sh/ch/x/z> gets C<es>, consonant plus C<y> becomes C<ies>, anything else C<s>). A CRD class whose plural does not follow those rules must define C<resource_plural>. A class without C<api_version> croaks.
+
 The optional C<subresource> argument appends a subresource segment (C<status>, C<log>, C<exec>, C<attach>, C<portforward>) to the resource path. A subresource always addresses one named resource, so C<subresource> without C<name> croaks rather than returning a path pointing at the collection endpoint.
 
 C<build_path> also accepts C<kind>, C<api_version>, C<resource> and C<namespaced> arguments, but they matter only for L<IO::K8s::Unstructured>. For any other class they are ignored: C<api_version>, pluralisation and namespaced-ness always come from the class itself. Unstructured has no such class identity - its Kind is data on the instance - so the path metadata has to come from somewhere else:
@@ -1950,7 +1953,9 @@ headers, and optional query parameters or JSON body.
 
 Query parameter values may be scalars or arrayrefs (arrayrefs are emitted as
 repeated C<key=value> pairs). Extra request headers can be provided via
-C<headers =E<gt> \%headers>.
+C<headers =E<gt> \%headers>, and the C<Content-Type> (default
+C<application/json>) via C<content_type>. The C<Authorization: Bearer> header
+is set only when the credentials carry a token.
 
 Keys and values are percent-encoded where they would otherwise split or
 change the query on its way to the API server: C<%>, C<&>, C<+>, C<#>, C<;>,
@@ -2046,6 +2051,8 @@ sub process_watch_chunk {
 
 Process a chunk of NDJSON watch data. Appends the chunk to the buffer, extracts complete lines, and returns a list of hashrefs with C<event> (L<Kubernetes::REST::WatchEvent>), C<resourceVersion>, C<is_error>, and C<error_code>.
 
+An incomplete last line stays in the buffer for the next chunk, and a line that is not JSON is skipped. C<BOOKMARK> events are returned like any other; the caller decides not to hand them on (L</watch> does not). An C<ERROR> event keeps its object as a plain hashref, and so does an object the object model cannot inflate.
+
 This is a public API for async wrappers that handle streaming watch responses through their own event loop.
 
 =cut
@@ -2061,6 +2068,8 @@ sub process_log_chunk {
     my @events = $api->process_log_chunk(\$buffer, $chunk);
 
 Process a chunk of plain-text log data. Appends the chunk to the buffer, extracts complete lines, and returns a list of L<Kubernetes::REST::LogEvent> objects.
+
+A last line without a trailing newline stays in the buffer: at the end of the stream the caller emits what is left in it itself, as L</log> does.
 
 This is a public API for async wrappers that handle streaming log responses through their own event loop.
 
@@ -2089,7 +2098,7 @@ sub list {
 
 List resources. Returns an L<IO::K8s::List> object.
 
-Accepts short class names (C<Pod>) or full class paths. For namespaced resources, pass C<namespace> parameter. Omit C<namespace> to list cluster-scoped resources.
+Accepts short class names (C<Pod>) or full class paths. For namespaced resources, pass C<namespace> parameter. Omit C<namespace> to list a cluster-scoped kind, or a namespaced kind across all namespaces.
 
 Supports C<labelSelector> and C<fieldSelector> query parameters for server-side filtering.
 
@@ -2942,8 +2951,10 @@ Like L</ensure_all>, but also B<deletes> any resources matching the label
 selector in the given kinds and namespaces that are not present in C<objects>.
 Use this for resources where stale objects must not survive (e.g. RBAC).
 
-Pass C<undef> inside C<namespaces> to scan cluster-scoped resources. If
-C<namespaces> is omitted, only cluster-scoped resources are scanned.
+Pass C<undef> inside C<namespaces> to list without a namespace: for a
+cluster-scoped Kind that is its scope, but for a namespaced Kind it lists
+B<every> namespace, and stale objects in all of them are pruned. C<namespaces>
+defaults to C<[undef]>, so omitting it has the same effect.
 
 C<objects> takes typed objects or hashrefs, resolved as in L</ensure>. A
 C<kinds> entry may be a bare Kind or a qualified C<group/version/Kind> (see
@@ -3097,7 +3108,7 @@ L</invalidate_discovery> so the new Kinds resolve on this client instance.
 
 Each class's CRD manifest comes from C<< $class->to_crd >> (L<IO::K8s::CRD>).
 The assembled CRD is applied with L</ensure>, so re-running is idempotent.
-After every CRD is applied, each is polled with L</get> by name until its
+After every CRD is applied, each is polled by name until its
 C<status.conditions> carries C<< type => 'Established', status => 'True' >>,
 subject to a timeout. Only then is the discovery cache invalidated, so the
 next C<create>/C<list> of a custom resource does not race the apiserver
@@ -3443,7 +3454,8 @@ C<< Encode::decode('UTF-8', $text) >>. See L</ENCODING>.
 The streaming mode is designed for event-based systems like L<IO::Async> — see L<Net::Async::Kubernetes> for async integration.
 
 Also accepts, for namespaced resources, C<namespace>; and as further optional
-arguments: C<container> (name, for multi-container pods), C<sinceSeconds> /
+arguments: C<follow> (stream new output as it is written), C<tailLines> (only
+the last N lines), C<container> (name, for multi-container pods), C<sinceSeconds> /
 C<sinceTime> (show only recent output), C<timestamps> (prepend a timestamp to
 each line), C<previous> (logs from the container's previous run, after a
 restart), and C<limitBytes> (byte cap on the response). Any other argument
@@ -3833,6 +3845,7 @@ __END__
 
 =head1 SYNOPSIS
 
+    use feature 'say';
     use Kubernetes::REST;
 
     my $api = Kubernetes::REST->new(
@@ -3934,7 +3947,7 @@ failure (unreachable, TLS, timeout, a body that broke off, a missing
 L<LWP::Protocol::https>), and its C<body> holds the error message - see the
 "Error contract" in L<Kubernetes::REST::Role::IO>.
 
-That includes the C</openapi/v2> fetch behind C<schema_for> and
+The same holds for the C</openapi/v2> fetch behind C<schema_for> and
 C<compare_schema>, and the discovery documents (C<GET /api>, C<GET /apis>,
 context C<discovery GET /api>), which L</absorb_discovery> dies with
 directly. Where the client reads discovery for itself, a failure shows
@@ -3986,8 +3999,9 @@ C<resource_map> attribute controls this mapping.
 
 =item * B<Dynamic resource map>
 
-Use C<resource_map_from_cluster =E<gt> 1> to load the resource map from the
-cluster's OpenAPI spec, ensuring compatibility with any Kubernetes version.
+With C<resource_map_from_cluster> (on by default) the resource map is built
+from the cluster's discovery documents, ensuring compatibility with any
+Kubernetes version.
 
 =back
 
@@ -4186,7 +4200,7 @@ backends must honour that; see L<Kubernetes::REST::Role::IO/Encoding contract>.
 
 =item * L<Kubernetes::REST::Example> - Comprehensive examples with Minikube/K3s
 
-=item * L<https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/> - Kubernetes API reference
+=item * L<https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/> - Kubernetes API reference
 
 =back
 

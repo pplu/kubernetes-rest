@@ -9,7 +9,7 @@ use Kubernetes::REST::Kubeconfig;
 
 Moo role providing C<--kubeconfig> and C<--context> options and a lazy C<api> attribute that builds a L<Kubernetes::REST> instance from the kubeconfig.
 
-Consumed by L<Kubernetes::REST::CLI> and L<Kubernetes::REST::CLI::Watch>.
+Consumed by L<Kubernetes::REST::CLI>, L<Kubernetes::REST::CLI::Watch> and L<Kubernetes::REST::CLI::Crd2Class>.
 
 =cut
 
@@ -88,6 +88,8 @@ be a C<:>-separated list of files, which is merged as C<kubectl> merges it.
 =item * L<Kubernetes::REST::CLI> - CLI base class
 
 =item * L<Kubernetes::REST::CLI::Watch> - Watch CLI tool
+
+=item * L<Kubernetes::REST::CLI::Crd2Class> - CRD class generator CLI tool
 
 =back
 

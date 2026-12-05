@@ -41,6 +41,8 @@ has ssl_verify_server => (is => 'ro', isa => Bool, default => 1);
 
 Boolean. Whether to verify the server's SSL certificate. Defaults to true.
 
+The value drives both C<verify_hostname> and C<SSL_verify_mode> in the C<ssl_opts> of the L<LWP::UserAgent>, so it covers the certificate chain and the hostname check together.
+
 =cut
 
 has ssl_cert_file => (is => 'ro');

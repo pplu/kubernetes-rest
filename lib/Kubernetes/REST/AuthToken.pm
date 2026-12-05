@@ -38,6 +38,10 @@ Required. The bearer token for API authentication.
 
 =item * L<Kubernetes::REST::Kubeconfig> - Load token from kubeconfig
 
+=item * L<Kubernetes::REST::AuthTokenFile> - Token read from a file, re-read on change
+
+=item * L<Kubernetes::REST::AuthExec> - Token from an exec plugin, renewed before it expires
+
 =back
 
 =cut

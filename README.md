@@ -26,7 +26,7 @@ my $api = Kubernetes::REST->new(
 
 # List pods
 my $pods = $api->list('Pod', namespace => 'default');
-for my $pod ($pods->items->@*) {
+for my $pod (@{ $pods->items }) {
     say $pod->metadata->name;
 }
 
@@ -257,6 +257,9 @@ kube_client get Pod -n default
 kube_client get Pod my-pod -n default
 kube_client create -f pod.json
 kube_client delete Pod my-pod -n default
+
+# Raw call by API group and operation id
+kube_client raw Core ReadNamespacedPod namespace=default name=my-pod
 ```
 
 ### kube_watch
@@ -282,6 +285,22 @@ kube_watch Pod -o json | jq '.object.metadata.name'
 # Custom timestamp format
 kube_watch Pod -F time      # 14:23:01
 kube_watch Pod -F iso       # 2025-02-12T14:23:01+0100
+```
+
+### kube_crd2class
+
+Generate typed IO::K8s classes from a CustomResourceDefinition, one class per
+modeled structure for every served version:
+
+```bash
+# Print the class source to STDOUT
+kube_crd2class -f crontabs.crd.yaml
+
+# Choose the base package and write .pm files into a directory tree
+kube_crd2class -f crontabs.crd.yaml -n My::K8s -d generated/
+
+# Take the CRD a live cluster already serves for a Kind
+kube_crd2class --from_cluster CronTab
 ```
 
 ### kube_test_minikube
@@ -341,7 +360,7 @@ See `Kubernetes::REST::Example` for full CRD documentation including AutoGen fro
 - **Idempotent apply**: `ensure()` / `ensure_all()` / `ensure_only()` for declarative create-or-update with 404/409 race-condition handling; accepts typed objects or manifest hashrefs
 - **Kubeconfig support**: Token auth, client certs, exec credential plugins, in-cluster service account auto-detection
 - **Pluggable HTTP backend**: LWP::UserAgent (default), HTTP::Tiny, or custom
-- **HTTP debugging**: LWP::ConsoleLogger support out of the box
+- **HTTP debugging**: the LWP backend exposes its user agent, so LWP::ConsoleLogger (optional, not installed with this distribution) can be attached
 - **Patch support**: Strategic merge patch, JSON merge patch (RFC 7396), JSON patch (RFC 6902)
 - **Status subresource**: `patch_status()` / `update_status()` write through `/status` -- required for any built-in kind or CRD with a status subresource, since `create()`/`update()`/`patch()` silently drop the status stanza on those
 - **Watch API**: Stream resource changes with resumable watches via resourceVersion tracking
@@ -350,10 +369,10 @@ See `Kubernetes::REST::Example` for full CRD documentation including AutoGen fro
 - **Pod Exec API**: `exec()` request/session API for duplex-capable backends
 - **Pod Attach API**: `attach()` request/session API for duplex-capable backends
 - **Automatic URL building**: Uses IO::K8s class metadata to construct proper API endpoints
-- **CRD support**: Use custom resource classes with the standard API
+- **CRD support**: Use custom resource classes with the standard API; `ensure_crd()` installs the CRD for a class and waits until it is served
 - **Short class names**: Use `'Pod'` instead of `'IO::K8s::Api::Core::V1::Pod'`
 - **Type safety**: All objects are strongly typed using IO::K8s classes
-- **CLI tools**: `kube_client` for CRUD, `kube_watch` for live event streaming, `kube_test_minikube` for a disposable live test cluster
+- **CLI tools**: `kube_client` for CRUD, `kube_watch` for live event streaming, `kube_crd2class` for generating classes from CRDs, `kube_test_minikube` for a disposable live test cluster
 - **Backwards compatibility**: Deprecated pre-v1 API still works (with warnings)
 
 ## See Also
@@ -365,7 +384,7 @@ See `Kubernetes::REST::Example` for full CRD documentation including AutoGen fro
 ## Links
 
 - [CPAN](https://metacpan.org/pod/Kubernetes::REST)
-- [Kubernetes API Documentation](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.36/)
+- [Kubernetes API Documentation](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.37/)
 
 ## License
 

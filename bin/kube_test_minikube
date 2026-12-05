@@ -130,6 +130,16 @@ CPUs for the cluster, passed as C<--cpus> when set.
 Memory for the cluster (C<4g>, C<4096mb>, or megabytes), passed as
 C<--memory> when set.
 
+=item B<--container-runtime>=NAME
+
+Container runtime for the cluster, passed as C<--container-runtime> to
+C<minikube start> when set.
+
+=item B<--rootless>
+
+Pass C<--rootless> to C<minikube start>. The rootless C<podman> driver needs
+it together with C<--container-runtime containerd>.
+
 =item B<--install-dir>=DIR
 
 Where a downloaded C<minikube> goes, and where the default kubeconfig lives.
