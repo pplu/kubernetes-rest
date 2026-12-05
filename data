@@ -1,0 +1,39 @@
+---
+claimed_at: 2026-12-05T04:35:36Z
+claimed_by: worker-k87
+class: standard
+completed: 2026-12-05T04:35:36Z
+created: 2026-12-05T02:23:40Z
+id: 87
+priority: high
+started: 2026-12-05T03:55:10Z
+status: done
+tags:
+- tls
+- security
+- backend
+- bug
+title: 'HTTPTinyIO: inline CA (ssl_ca_pem) is trusted together with the system CA
+  bundle, not instead of it'
+updated: 2026-12-05T04:35:36Z
+---
+
+Found during the prereq audit (2026-12-05). Verified in the sources: HTTP::Tiny 0.018 to 0.096 and IO::Socket::SSL 2.099.
+
+With verify_SSL on, HTTP::Tiny::_ssl_args always adds SSL_ca_file from _find_CA_file/_find_CA, which is the system bundle or Mozilla::CA. It does that even when SSL_options carries SSL_ca. Only SSL_options->{SSL_ca_file} is consulted, never SSL_ca. IO::Socket::SSL then loads both: it adds SSL_ca to the X509 store and also runs CTX_load_verify_locations with SSL_ca_file.
+
+Consequences, for the common kubeconfig case certificate-authority-data (ssl_ca_pem):
+1. Every publicly trusted CA is accepted for the API server, next to the cluster CA. The hostname is still checked.
+2. On a minimal image without a CA bundle and without Mozilla::CA, HTTP::Tiny dies ("Could not find a CA bundle") although a CA was given.
+
+ssl_ca_file (a file path, as in-cluster) is not affected: HTTP::Tiny honours SSL_options->{SSL_ca_file} from 0.024 on.
+
+LWPIO has the narrower version of this. LWP::Protocol::https only checks SSL_ca_file/SSL_ca_path. When IO::Socket::SSL::default_ca() is empty, it adds Mozilla::CA, which gives the same widening, or it dies "Cannot verify SSL peers" even though SSL_ca is set. When default_ca is present, IO::Socket::SSL uses SSL_ca alone, which is correct.
+
+Fix idea for the worker: for ssl_ca_pem, write the PEM to a private temp file that lives as long as the IO object and pass SSL_ca_file. Or keep HTTP::Tiny from injecting its default. Pin the trust store in a test: a cert from another CA must be rejected. t/13_io_backends.t is the place.
+
+2026-12-05 04:07 Fix: both backends write ssl_ca_pem to a private temp file (Path::Tiny->tempfile, File::Temp mode 0600, written in place via openw_raw so the umask cannot widen it) held in a lazy private attribute _ssl_ca_pem_file, and pass it as SSL_ca_file instead of SSL_ca. SSL_ca_file is the only CA option HTTP::Tiny (_find_CA) and LWP::Protocol::https (_extra_sock_opts) look at, so neither injects a default; IO::Socket::SSL then loads that file alone. File::Temp removes it with the IO object and only in the creating process (fork-safe). PEM still parsed up front so a bad PEM croaks when ua is built, as before. Side effect: a multi-certificate CA bundle in certificate-authority-data is now trusted completely (SSL_ca took only the first certificate). Test t/83_inline_ca_trust.t (git added): local TLS servers with two generated CAs. Red before: 7/19 (HTTPTinyIO accepted a foreign-CA server when that CA is the system default; LWPIO accepted it via Mozilla::CA when default_ca is empty, and failed with 599 when neither exists; argument set and file checks). Green after; prove -lr t/ green (81 files, 1083 tests; t/11 and t/46 skip, live only). Also found: cpanfile comment on IO::Socket::SSL 1.973 cites SSL_ca for the inline CA, now stale (SSL_cert still takes X509 objects); Kubeconfig POD says inline data is not written to a temporary file (still true for Kubeconfig, but the backend now writes one); skill kubernetes-rest-core says not to reintroduce temp files (Kubeconfig context) and wants a nuance; ssl_ca_pem POD in both backends could mention the temp file and exclusive trust (doc-writer lane, left unchanged).
+
+2026-12-05 04:07 Done: ssl_ca_pem now goes to IO::Socket::SSL as a private 0600 temp file via SSL_ca_file in HTTPTinyIO and LWPIO, so only the inline CA is trusted and no system bundle or Mozilla::CA is needed. ssl_ca_file and ssl_verify_server => 0 unchanged. Verified: t/83_inline_ca_trust.t red before (7/19), green after; t/13, t/24, t/14, t/25 green; prove -lr t/ all green. Not committed.
+
+Committed locally as 02a5992
