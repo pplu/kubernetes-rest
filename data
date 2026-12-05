@@ -1,0 +1,48 @@
+---
+claimed_at: 2026-12-05T04:35:26Z
+claimed_by: worker-k86
+class: standard
+completed: 2026-12-05T04:35:26Z
+created: 2026-12-05T02:19:14Z
+id: 86
+priority: high
+started: 2026-12-05T03:55:06Z
+status: done
+tags:
+- ensure
+- bug
+- design
+title: 'ensure_only: undef in namespaces lists namespaced kinds across ALL namespaces
+  and prunes there'
+updated: 2026-12-05T04:35:26Z
+---
+
+Found during the POD audit (2026-12-05). In ensure_only, a namespaces entry of undef drops the namespace from the list call. For a namespaced kind (Role, RoleBinding) that lists cluster-wide, so every labelled object in every namespace that is not in objects gets deleted. The carp text calls that "at cluster scope".
+
+The SYNOPSIS in REST.pm and README.md uses namespaces => ["default", undef] with kinds [Role RoleBinding ClusterRoleBinding]. That reads as "undef = cluster-scoped kinds", and so does skill kubernetes-rest-core. With the current code the "default" entry is redundant, and Roles carrying the label in other namespaces get pruned. The default namespaces => [undef] has the same effect.
+
+No test covers undef with a namespaced kind: t/47_ensure_only.t only uses ["default"] and [qw(default other)].
+
+Decision needed (maintainer):
+(a) undef = cluster-scoped kinds only, skip namespaced kinds in the undef pass. That is a behavior change and needs a Changes bullet.
+(b) Keep the all-namespaces semantics. Then fix the SYNOPSIS example, the carp wording and the skill text.
+
+Either way, add a regression test that pins what is and is not deleted. The POD was already adjusted to describe the current code during the audit.
+
+Decision (main agent, after the maintainer said 'fix alles'): option (a). undef = cluster scope: the undef pass handles only cluster-scoped kinds, named namespaces handle only namespaced kinds. Behavior change, gets a Changes bullet.
+
+2026-12-05 04:03 Fix (option a) in REST.pm + t/47. ensure_only now resolves each kinds entry's scope once via new _kind_is_namespaced (class does IO::K8s::Role::Namespaced; Unstructured -> discovery scope through new _unstructured_path_meta, extracted from _build_path so both share one source). undef pass handles only cluster-scoped Kinds, named namespaces only namespaced Kinds (no more all-namespaces listing; cluster-scoped Kinds no longer listed once per named namespace - confirmed: _build_path drops the namespace for them, so ['default', undef] listed and pruned ClusterRoleBindings twice). A Kind no entry applies to carps 'X is namespaced, but namespaces names no namespace - nothing pruned for it' / 'X is cluster-scoped, but namespaces has no undef entry - nothing pruned for it' (makes the behaviour change loud for default [undef] and for ['default'] + cluster Kinds). Unresolvable scope: nothing listed in any pass, one 'cannot list X in namespace/at cluster scope, nothing pruned there: reason' carp per entry, as before (k37/k43/k50 claims kept). Tests: 5 new k86 subtests in t/47 pin GET/DELETE paths; 4 red on old code (old code deleted namespaces/other/roles/foreign, listed /roles and /rolebindings cluster-wide, CRBs twice). prove -lr t/: 80 files, 1064 tests PASS; skips only t/11 + t/46 (live, env-gated).
+
+2026-12-05 04:03 Also found (not fixed, outside scope): a namespaces entry of '' (or '0') is defined, so it now takes the namespaced pass, but _build_path tests $args{namespace} for truth and drops it - the list goes across ALL namespaces and prunes there, the same hazard as this card. Suggest ensure_only croak on a defined-but-empty namespace (and _build_path test length, not truth, for '0'). Also: a repeated namespaces entry (e.g. two undef) still lists twice; harmless beyond duplicate requests.
+
+2026-12-05 04:03 Done, commit-ready (not committed): lib/Kubernetes/REST.pm (ensure_only scope split, _kind_is_namespaced, _unstructured_path_meta extracted from _build_path) + t/47_ensure_only.t (5 k86 subtests). prove -lr t/ green (1064 tests). Needs: Changes bullet (behaviour change, proposed in worker report) and a doc-writer pass on =method ensure_only - the POD still describes the old all-namespaces semantics.
+
+2026-12-05 04:09 Follow-up (coordinator, empty namespace): (1) ensure_only croaks on a defined-but-empty namespaces entry before anything is applied: "ensure_only: empty namespace in 'namespaces' - name one, or use undef for cluster scope". (2) _build_path takes a namespace when defined && length, not when true - it is the only such check in REST.pm, and every method (list/get/create/update/patch/delete/watch/log/duplex) builds its path there, so namespace '0' now addresses /namespaces/0/... everywhere. '' in list/get/watch etc. still means no namespace, as before (decision: no croak there - '' cannot prune anything, a list across namespaces is read-only, and a namespaced write without the segment is answered by the server with an error, so a croak would only break callers passing namespace => $x // '' ). (3) Tests: t/47 two subtests ([''] / ['default',''] / [undef,''] croak with zero requests; ['0'] lists and prunes in namespace 0 only), new t/87_namespace_zero.t (build_path/list/get/create with namespace '0'), git added. All red on old code (old code listed /roles across all namespaces for ['0'] and DELETEd /roles/stale). prove -lr t/: 85 files, 1102 tests, only failure t/33 test 7 - dies in Kubeconfig.pm exec-credential parsing ('exec credential output is not JSON'), from the Kubeconfig/AuthExec worker's uncommitted change, not from REST.pm. Drift outside REST.pm, not fixed: CLI/Watch.pm:215 passes namespace only when true (kube_watch -n 0 watches all namespaces); CLI.pm:145/150 omit '0/' in the display prefix; V0Group.pm:167-186 omit namespace '0' in the deprecation hint text only. _build_path and the name-required guards also test name for truth: a resource named '0' croaks 'name required' - loud, never reaches the collection, but unaddressable.
+
+2026-12-05 04:14 Follow-up (coordinator, name '0'): REST.pm gets _nonempty (defined && length). Every name check now uses it: _build_path (name segment, subresource guard), get, the keyed/positional paths and the object paths of update, patch/patch_status (_unpack_patch_args), update_status, delete, ensure, plus log, port_forward, exec, attach. A resource named '0' is now addressable (.../pods/0). '' keeps croaking before any request ('name required for X' / 'object must have metadata.name'). New: build_path itself croaks on a defined-but-empty name ('empty name for CLASS - a path without it is the collection'), so no caller of the published seam (Net::Async::Kubernetes) can build a collection path for a DELETE from name => ''. Additive guard, needs a Changes line. undef name is still no name (collection, as list uses). V0Group.pm:167-186 left alone: there namespace/name/subresource only go into the deprecation hint text; _dispatch passes them on with exists, so there is nothing behavioral to fix. Tests: t/87_namespace_zero.t renamed to t/87_zero_and_empty_names.t (git mv, staged). It covers name '0' on build_path/get/delete/patch/update/update_status/patch_status/ensure/log/port_forward/exec/attach, with request paths asserted, and '' croaking with zero requests on all of them, delete positional/keyed/object included. Red on old code: subtests 5-11 of 12 (subtest 12, '' croaks, was already green and is the guard). prove -lr t/: 85 files, 1110 tests, only failure still t/33 test 7 (Kubeconfig.pm exec parsing, other lane). Drift for the p5-net-async-kubernetes board: its own name guards are truth-based (Kubernetes.pm:797 get, 895/945/1011/1026/1364 metadata->name / name required), so name '0' is refused there too.
+
+Cross-repo: p5-net-async-kubernetes k86 (truth-tested name guards there).
+
+2026-12-05 04:22 Follow-up (coordinator, port regex): port_forward's port check /^\d+$/ -> /\A\d+\z/, because $ matched before a trailing newline, so "80\n" passed and went into the duplex request. Test in t/21_port_forward.t ('port_forward validates ports': "80\n" croaks 'invalid port', no call_duplex); red before, green after. Searched lib/ for other ^...$ whole-value checks: the only input validation was that one. Left alone as parsers: the positional-vs-keyed argument detection in get/patch/delete/log/port_forward/exec/attach ($rest[0] !~ /^(name|...)$/ - a 'name\n' ends up as an unknown key and croaks there), V0Group.pm:117 (method-name parser), REST.pm:923 /List$/ (discovery kinds) and 1611-1615 (pluralization suffixes). Reported only, other worker's files: CLI/Minikube.pm:373/376 (argv parser) and CLI/Cmd/Raw.pm:41 /^([^=]+)=(.*)$/ (key=value parser; 'a=b\n' gives value 'b' without the newline) - both parsers, no fix needed. prove -lr t/: 85 files, 1126 tests, PASS (t/33 green again); skips only t/11, t/46 (live).
+
+Committed locally as 0c7ac1d
