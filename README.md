@@ -152,7 +152,7 @@ my $api = Kubernetes::REST::Kubeconfig->new(
 )->api;
 ```
 
-Supports token auth, client certificates (file and inline base64), exec credential plugins, in-memory PEM for inline certificate data, and in-cluster service account auto-detection.
+Supports token auth, client certificates (file and inline base64), exec credential plugins (JSON or YAML output, as kubectl reads it), and in-cluster service account auto-detection. An inline CA (`certificate-authority-data`) is the only CA the connection trusts, with no system or Mozilla CAs added. Boolean fields such as `insecure-skip-tls-verify` are read as kubectl reads them, so `no` and `off` are false.
 
 ## In-Cluster (Inside Kubernetes Pods)
 

@@ -91,12 +91,17 @@ C<K3S_KUBECONFIG_MODE="644"> - hence the copy above
 
 B<Connecting from Perl with K3s:>
 
+If you copied the kubeconfig to C<~/.kube/config>:
+
     use Kubernetes::REST::Kubeconfig;
 
-    # If you copied the kubeconfig to ~/.kube/config:
     my $api = Kubernetes::REST::Kubeconfig->new->api;
 
-    # If using the K3s path directly:
+Or, instead of copying it, read the K3s file directly (this is an alternative
+to the snippet above, not an addition to it):
+
+    use Kubernetes::REST::Kubeconfig;
+
     my $api = Kubernetes::REST::Kubeconfig->new(
         kubeconfig_path => '/etc/rancher/k3s/k3s.yaml',
     )->api;
@@ -129,7 +134,11 @@ If you have a kubeconfig (EKS, GKE, AKS, self-managed, etc.):
     # Uses current context from ~/.kube/config
     my $api = Kubernetes::REST::Kubeconfig->new->api;
 
-    # Or specify a context
+Or, instead of the current context, specify one (an alternative to the
+snippet above, not an addition to it):
+
+    use Kubernetes::REST::Kubeconfig;
+
     my $api = Kubernetes::REST::Kubeconfig->new(
         context_name => 'my-production-cluster',
     )->api;
@@ -152,16 +161,24 @@ authentication, SSL certificates, and the server endpoint automatically:
 
     say "Cluster version: " . $api->cluster_version;
 
-If you have multiple contexts:
+If you have multiple contexts, continue with the same C<$kc> and pick one
+(this replaces the C<$api> from above):
 
     my $contexts = $kc->contexts;
     say "Available: @$contexts";
 
-    my $api = $kc->api('minikube');  # or 'default', 'kind-test', etc.
+    $api = $kc->api('minikube');  # or 'default', 'kind-test', etc.
 
 =head2 Manual configuration
 
+Without a kubeconfig you give the endpoint and a bearer token yourself. The
+token below is read from the environment variable C<K8S_TOKEN>; put in
+whatever token your cluster accepts, for example a ServiceAccount token from
+C<kubectl create token default>:
+
     use Kubernetes::REST;
+
+    my $token = $ENV{K8S_TOKEN} // die "Set K8S_TOKEN to a bearer token\n";
 
     my $api = Kubernetes::REST->new(
         server => {
@@ -743,8 +760,10 @@ C<< $event->object >> has to leave those out, as the loop below does.
     # Watch indefinitely, surviving timeouts and disconnects
     my $rv;
     while (1) {
-        $rv = eval {
-            $api->watch('Pod',
+        # $rv is assigned only when watch() returns. If it dies, $rv keeps
+        # the resume point of the last round instead of becoming undef.
+        my $ok = eval {
+            $rv = $api->watch('Pod',
                 namespace       => 'default',
                 resourceVersion => $rv,
                 on_event        => sub {
@@ -754,20 +773,27 @@ C<< $event->object >> has to leave those out, as the loop below does.
                     say $event->type . ": " . $event->object->metadata->name;
                 },
             );
+            1;
         };
-        if ($@ && $@ =~ /410 Gone/) {
-            # resourceVersion too old: re-list, then resume from the
-            # version the fresh list was read at
-            warn "Watch expired, re-listing...\n";
-            my $list = $api->list('Pod', namespace => 'default');
-            say "Now: " . $_->metadata->name for @{ $list->items };
-            $rv = $list->metadata->resourceVersion;
-        } elsif ($@) {
-            warn "Watch error: $@\n";
-            sleep 5;
-        }
-        # Normal timeout, just restart the watch
+        next if $ok;    # normal timeout, just restart the watch
+
+        my $error = $@;
+        # watch() croaks a plain string on an expired resourceVersion
+        die $error unless !ref $error && $error =~ /410 Gone/;
+
+        # resourceVersion too old: re-list, then resume from the
+        # version the fresh list was read at
+        warn "Watch expired, re-listing...\n";
+        my $list = $api->list('Pod', namespace => 'default');
+        say "Now: " . $_->metadata->name for @{ $list->items };
+        $rv = $list->metadata->resourceVersion;
     }
+
+Any other error leaves the loop through C<die>: an
+L<Kubernetes::REST::APIError> such as C<403>, a transport failure, or a
+mistake in your own C<on_event>. If you want to ride out transient failures
+instead, replace the C<die> with C<warn>, C<sleep> and C<next>; C<$rv> is still
+the last resume point, so the next round continues from it.
 
 The server sends C<BOOKMARK> events, which C<watch()> keeps away from
 C<on_event>; it resumes from their C<resourceVersion>. C<watch()> returns
@@ -914,8 +940,11 @@ for hosting static websites in your homelab:
 =head2 Writing a CRD class
 
 Create a Perl class using C<IO::K8s::APIObject> with import parameters
-for C<api_version> and C<resource_plural>:
+for C<api_version> and C<resource_plural>. The class is a module of its own:
+save it as C<My/StaticWebSite.pm> in a directory on C<@INC> (C<lib/>, say, and
+run your script with C<perl -Ilib>), not in the script that uses it:
 
+    # lib/My/StaticWebSite.pm
     package My::StaticWebSite;
     use IO::K8s::APIObject
         api_version     => 'homelab.example.com/v1',
@@ -947,7 +976,10 @@ as a JSON string, and the API server refuses that for an integer field
 
 =head2 Registering the CRD class
 
-Register your class with the C<+> prefix:
+In your script, load the class and register it with the C<+> prefix:
+
+    use Kubernetes::REST::Kubeconfig;
+    use My::StaticWebSite;
 
     my $api = Kubernetes::REST::Kubeconfig->new->api;
     $api->add_provider({ StaticWebSite => '+My::StaticWebSite' });
@@ -957,11 +989,15 @@ rebuilds it whenever discovery is refreshed (C<ensure_crd> does that).
 C<add_provider> keeps the registration in C<with>, which every rebuild merges
 again; an entry written straight into C<< $api->resource_map >> would be lost.
 
-Or pass it at construction time:
+Or, instead of the kubeconfig client above, pass it at construction time
+(C<$token> as in L</Manual configuration>):
+
+    use Kubernetes::REST;
+    use My::StaticWebSite;
 
     my $api = Kubernetes::REST->new(
-        server      => { endpoint => '...' },
-        credentials => { token => '...' },
+        server      => { endpoint => 'https://127.0.0.1:6443' },
+        credentials => { token => $token },
         resource_map => {
             %{ IO::K8s->default_resource_map },
             StaticWebSite => '+My::StaticWebSite',
@@ -1070,14 +1106,23 @@ CRD objects support the same serialization as built-in resources:
 =head2 AutoGen (dynamic class generation)
 
 If you don't want to write Perl classes by hand, you can generate them
-dynamically using L<IO::K8s::AutoGen>:
+dynamically using L<IO::K8s::AutoGen>. The schema comes from the cluster:
+the CRD from L</Defining the CRD in Kubernetes> has to be applied, and
+L<Kubernetes::REST/schema_for> reads its definition from the cluster's
+C</openapi/v2> document. The definition is named after the CRD's group,
+reversed (C<homelab.example.com> becomes C<com.example.homelab>), plus version
+and Kind:
 
     use IO::K8s::AutoGen;
 
+    my $def_name = 'com.example.homelab.v1.StaticWebSite';
+    my $schema   = $api->schema_for($def_name)
+        // die "The cluster has no schema for $def_name\n";
+
     my $class = IO::K8s::AutoGen::get_or_generate(
-        'com.example.homelab.v1.StaticWebSite',  # definition name
+        $def_name,                                 # definition name
         $schema,                                   # OpenAPI schema
-        {},                                        # all definitions
+        {},                                        # other definitions (a CRD's schema is self-contained)
         'MyApp::K8s',                              # namespace
         api_version     => 'homelab.example.com/v1',
         kind            => 'StaticWebSite',

@@ -2,6 +2,9 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - Documentation: the tutorial in Kubernetes::REST::Example and the
+   README run against the shipped API; examples that did not are corrected.
+
  - The test CRD classes declare spec and status as Opaque, so t/08 no
    longer warns. Test::Warn is no longer a test requirement.
 
