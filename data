@@ -1,0 +1,31 @@
+---
+claimed_at: 2026-12-05T04:36:09Z
+claimed_by: doc-writer
+class: standard
+completed: 2026-12-05T04:36:09Z
+created: 2026-12-05T03:54:50Z
+id: 90
+priority: low
+started: 2026-12-05T03:55:35Z
+status: done
+tags:
+- docs
+title: POD leftovers from the 2026-12-05 audit
+updated: 2026-12-05T04:36:09Z
+---
+
+REST.pm:
+- UPGRADING: say that the Call::* classes were removed in 1.105 and live on in Kubernetes-REST-Deprecated.
+- log(): the "designed for event-based systems" wording is misleading, the call blocks.
+- port_forward: the port check is undocumented.
+- "Version 1.00 contains breaking changes" reads oddly today.
+
+Example.pm:
+- $token and $schema are never defined.
+- my $api appears twice in the K3s and kubeconfig examples.
+- The CRD class example lacks package main.
+- In the watch loop, $rv is lost on errors other than 410.
+
+CLI.pm: GLOBAL OPTIONS leaves out --kubeconfig and --context.
+
+Committed locally as 812e02f
