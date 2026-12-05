@@ -71,7 +71,6 @@ Revision history for Kubernetes-REST
    is trusted in full. ssl_ca_file and ssl_verify_server => 0 are
    unchanged.
 
- - Requires IO::K8s 1.114.
  - Declares perl 5.010 and MooX::Options 4.000 as minimum versions,
    Test::More 0.98 for the tests, and lists LWP::ConsoleLogger as a
    suggestion instead of a recommendation.

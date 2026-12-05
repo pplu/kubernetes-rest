@@ -4,7 +4,7 @@ requires 'perl', '5.010';
 requires 'LWP::UserAgent';
 requires 'LWP::Protocol::https';
 requires 'IO::Socket::SSL';
-requires 'IO::K8s', '1.114';
+requires 'IO::K8s', '1.113';
 # protect_argv, which Kubernetes::REST::CLI::Watch passes on import, first
 # appeared in 4.000.
 requires 'MooX::Options', '4.000';
