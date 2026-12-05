@@ -1,0 +1,28 @@
+---
+claimed_at: 2026-12-05T04:35:16Z
+claimed_by: test-writer
+class: standard
+completed: 2026-12-05T04:35:16Z
+created: 2026-12-04T12:01:17Z
+id: 85
+priority: low
+started: 2026-12-05T03:55:22Z
+status: done
+tags:
+- tests
+title: 't/08_crd.t: test CRD declares spec as a map of strings but the fixture nests
+  tls'
+updated: 2026-12-05T04:35:16Z
+---
+
+Every run of t/08_crd.t, every CPAN Testers report included, prints the IO::K8s warning "field spec of My::StaticWebSite is declared { Str => 1 } ... but holds a reference (at key tls)".
+
+The CRD test class declares spec as a map of strings, but the fixture carries a nested tls structure.
+
+Done when the test class declares spec to match the fixture (or the fixture matches the declaration) and t/08_crd.t runs without warnings.
+
+2026-12-05 04:00 All six fixture classes under t/lib (StaticWebSite, Gizmo, Istio::Gateway, GatewayApi::Gateway, Pipeline::Job, Pipeline::PersistentVolumeClaim) now declare spec/status as Opaque instead of { Str => 1 }. No test relied on the string-map behaviour. t/08_crd.t runs without the warning; full prove -lr t/ green, no 'declared {' warning anywhere.
+
+2026-12-05 04:00 Opaque in all t/lib CRD classes; t/08_crd.t warning gone; prove -lr t/ green (80 files, 1064 tests)
+
+Committed locally as ed817a3
