@@ -1,0 +1,25 @@
+---
+claimed_at: 2026-12-05T04:35:58Z
+claimed_by: test-writer
+class: standard
+completed: 2026-12-05T04:35:58Z
+created: 2026-12-05T03:54:45Z
+id: 89
+priority: low
+started: 2026-12-05T03:55:28Z
+status: done
+tags:
+- deps
+- tests
+- cleanup
+title: 'Drop Test::Warn: its only user is t/75_auth_exec.t'
+updated: 2026-12-05T04:35:58Z
+---
+
+Test::Warn is used for a single warning_like in t/75_auth_exec.t:132. Capture the warning with a local $SIG{__WARN__} and drop the test prereq.
+
+2026-12-05 04:00 t/75_auth_exec.t: use Test::Warn dropped; warning_like replaced by local $SIG{__WARN__} capture asserting exactly one warning matching /\S/. grep -rn Test::Warn t is empty. cpanfile untouched: Test::Warn can go (release-manager).
+
+2026-12-05 04:01 Test::Warn removed from t/75; cpanfile entry can go (release-manager); prove -lr t/ green
+
+Committed locally as ed817a3
