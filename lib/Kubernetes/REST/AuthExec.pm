@@ -193,6 +193,9 @@ sub _refresh {
 # output that is not JSON may well be a bare token.
 sub _decode_credential {
     my ($self, $output) = @_;
+    # A read that finds nothing may give undef instead of '' (seen on Windows,
+    # from the temporary file); either way the plugin printed nothing.
+    $output //= '';
     my $cred;
     return $cred if eval { $cred = $self->_json->decode($output); 1 };
     my ($error, $doc) = $self->_yaml_class->first_document($output);

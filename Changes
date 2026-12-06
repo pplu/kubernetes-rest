@@ -2,6 +2,9 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - An exec credential plugin that prints nothing is reported as returning
+   no token on Windows too, instead of as output that is not UTF-8.
+
 1.114     2026-12-05 20:35:23Z
 
  - Documentation: the tutorial in Kubernetes::REST::Example and the
