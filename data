@@ -1,0 +1,25 @@
+---
+class: standard
+completed: 2026-12-06T04:26:55Z
+created: 2026-12-06T04:12:32Z
+id: 91
+priority: high
+started: 2026-12-06T04:26:55Z
+status: done
+tags:
+- windows
+- tests
+title: 'Windows: t/85_auth_exec_output.t ''no output at all'' expects ''did not return
+  token'', gets ''neither JSON nor YAML: it is not UTF-8'''
+updated: 2026-12-06T04:26:55Z
+---
+
+Pre-release smoke on Windows (Strawberry 5.42.3, machoke, 2026-12-06). The full log is kept by the hub; the brief names it.
+
+t/85_auth_exec_output.t test 7, subtest 'no output at all' (line 95/96): an exec credential plugin that prints nothing should end with a message matching /did not return token/. On Windows the message is 'exec credential output is neither JSON nor YAML: it is not UTF-8 at t/85_auth_exec_output.t line 34.' So on Windows the plugin's output is not empty: whatever the test's 'silent' command is under cmd.exe (quoting, an echo that prints a blank line or CRLF, an error text in the console code page) reaches the parser.
+
+Steps: find what the silent exec command prints on MSWin32; make the test's command truly silent there (a perl script with $^X instead of a shell construct), or treat whitespace-only output as 'no output' in the library if that is the right behaviour for kubectl-style plugins. Say on the card which one and why.
+
+Proof: Linux suite green; the hub reruns Windows.
+
+Commit 4c11e9f auf Branch worktree-ct-1206c. Ursache (Hypothese, Windows nicht fahrbar): Der Stille-Plugin ist schon ein $^X-Skript (kein Shell-Konstrukt), es druckt also nichts. 'is not UTF-8' kann bei leerer Ausgabe nur entstehen, wenn _run_plugin_spawn undef liefert (Lesen der leeren Temp-Datei, '<$tmp>' im Slurp-Modus): Encode::decode(undef) gibt undef -> 'not UTF-8'. Whitespace/CRLF wuerde gueltiges UTF-8 ergeben und zu 'did not return token' fuehren. Fix in lib (nicht im Test): _decode_credential macht undef zu ''. Neuer Test mit Unterklasse, die _run_plugin undef liefern laesst: rot gegen altes lib (genau die Windows-Meldung), gruen jetzt. Whitespace-only wurde nicht angefasst. Linux: prove -lr t/ 86 Dateien / 1134 Tests gruen. Hub-Windows-Lauf zeigt, ob die Hypothese stimmt.
