@@ -2,6 +2,7 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - Requires IO::K8s 1.114.
  - An exec credential plugin that prints nothing is reported as returning
    no token on Windows too, instead of as output that is not UTF-8.
 
