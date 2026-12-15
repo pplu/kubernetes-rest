@@ -118,7 +118,7 @@ Short form: C<-o>
 
 has json => (
     is => 'ro',
-    default => sub { JSON::MaybeXS->new->pretty->canonical->utf8 },
+    default => sub { JSON::MaybeXS->new(allow_nonref => 1)->pretty->canonical->utf8 },
 );
 
 =head1 ATTRIBUTES

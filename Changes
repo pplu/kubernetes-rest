@@ -2,6 +2,9 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - kube_client prints a result that is a bare value, such as 0, with
+   --output json instead of dying with "hash- or arrayref expected" under
+   Cpanel::JSON::XS 4.40.
  - Requires IO::K8s 1.114.
  - An exec credential plugin that prints nothing is reported as returning
    no token on Windows too, instead of as output that is not UTF-8.
