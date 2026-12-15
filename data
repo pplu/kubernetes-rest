@@ -1,0 +1,20 @@
+---
+claimed_at: 2026-12-15T02:11:33Z
+claimed_by: ct-1215
+class: standard
+completed: 2026-12-15T04:16:53Z
+created: 2026-12-15T02:08:21Z
+id: 92
+priority: high
+started: 2026-12-15T02:09:59Z
+status: done
+tags:
+- cpantesters
+- tests
+title: 'CPAN Testers 1.114: t/47 does not parse on perl 5.18/5.20'
+updated: 2026-12-15T04:16:53Z
+---
+
+Reports on perl 5.18.4 and 5.20.3 (e.g. GUID 1249eaba-f0f7-11f1-afd6-30e26d8775ea): t/47_ensure_only.t:910 has map { defined ? ... : ... } -- those perls parse "defined ?" as the start of a ?PATTERN? match and die with "Search pattern not terminated". Reproduced in perl:5.18 and perl:5.20; 5.22 is fine. Write defined $_ and check the rest of t/ and lib/ for the same shape.
+
+Commit d94ac2e on ct-1215; red in perl:5.18/5.20, green after; no other 'defined ?' shape in t/ lib/ bin/
