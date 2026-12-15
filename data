@@ -1,0 +1,20 @@
+---
+claimed_at: 2026-12-15T02:26:55Z
+claimed_by: ct-1215
+class: standard
+completed: 2026-12-15T04:17:00Z
+created: 2026-12-15T02:08:29Z
+id: 93
+priority: high
+started: 2026-12-15T02:10:12Z
+status: done
+tags:
+- cpantesters
+- bug
+title: 'CPAN Testers 1.114: JSON encoder without allow_nonref dies on a bare scalar'
+updated: 2026-12-15T04:17:00Z
+---
+
+About 11 reports on perl 5.30-5.40 (e.g. GUID 7c26212a-f0f6-11f1-afd6-30e26d8775ea): t/88_cli_zero_names.t dies with "hash- or arrayref expected (not a simple scalar, use allow_nonref)". The json default in lib/Kubernetes/REST/CLI.pm:121 is built without allow_nonref; Cpanel::JSON::XS 4.40 refuses to encode a bare 0 then (reproduced in perl:5.40: JSON::MaybeXS->new->pretty->canonical->utf8->encode(0)). Same pattern in REST.pm:105 and AuthExec.pm:142. Decide per encoder whether a bare scalar can reach it, add allow_nonref where it can, red test with Cpanel::JSON::XS.
+
+Commit edaf758 on ct-1215. Decision: CLI.pm:121 reachable by a bare scalar (format_output of a command result) -> allow_nonref added. REST.pm:105 encodes only a ref request body behind a truthiness guard, no scalar reaches it -> unchanged. AuthExec.pm:142 only decodes (a bare JSON token must keep falling through to YAML) -> unchanged. Red proven with Cpanel::JSON::XS 4.40 (4.53 here has allow_nonref on by default). Also found: format_output dies on an unblessed hash/array ref result (ref($r) && $r->can); t/88 did not reproduce locally.
