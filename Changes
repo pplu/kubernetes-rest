@@ -6,6 +6,8 @@ Revision history for Kubernetes-REST
    --output json instead of dying with "hash- or arrayref expected" under
    Cpanel::JSON::XS 4.40.
  - Requires IO::K8s 1.114.
+ - Test suite: t/47 parses on perl 5.18 and 5.20, and the TLS test server of
+   t/83 survives clients that drop the connection.
  - An exec credential plugin that prints nothing is reported as returning
    no token on Windows too, instead of as output that is not UTF-8.
 
