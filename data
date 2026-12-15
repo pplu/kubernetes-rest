@@ -1,0 +1,20 @@
+---
+claimed_at: 2026-12-15T02:30:49Z
+claimed_by: ct-1215
+class: standard
+completed: 2026-12-15T04:17:07Z
+created: 2026-12-15T02:08:36Z
+id: 94
+priority: medium
+started: 2026-12-15T02:10:25Z
+status: done
+tags:
+- cpantesters
+- tests
+title: 'CPAN Testers 1.114: t/83 TLS test server races on OpenBSD'
+updated: 2026-12-15T04:17:07Z
+---
+
+Reports on OpenBSD perl 5.24.4 and 5.44.0 (e.g. GUID e9ca25ee-f0ee-11f1-be09-9ab351f8f136): t/83_inline_ca_trust.t:304, the case ssl_verify_server => 0 gets "Connection refused" from the forked TLS test server -- most likely the client connects before the server listens. Not reproduced yet. Make the test wait for the listening socket (e.g. listen in the parent before the fork, or a readiness pipe) instead of timing.
+
+Commit f810bba on ct-1215. Decision differs from the card's guess: the listening socket already exists in the parent before fork (listen => 5, port taken), so readiness was not the race. Cause: the forked server died silently (SIGPIPE writing to a client that already reset, or accept() returning undef ended the loop and _exit) -> later connects refused. Fix: SIG{PIPE}=IGNORE, never leave the accept loop. New subtest resets 20 connections with SO_LINGER 0 then expects 200: red before (3/3 runs), green after (3/3). Not reproduced on OpenBSD itself.
