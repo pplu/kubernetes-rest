@@ -1,0 +1,20 @@
+---
+class: standard
+completed: 2026-12-21T06:16:07Z
+created: 2026-12-21T06:02:47Z
+id: 97
+priority: high
+started: 2026-12-21T06:03:25Z
+status: done
+tags:
+- perl-minimum
+- release
+title: t/13_io_backends.t uses package NAME BLOCK, which needs perl 5.14
+updated: 2026-12-21T06:16:07Z
+---
+
+Kubernetes-REST requires perl 5.012 now. The hub smoke on perl:5.12 (2026-12-21, after k96) fails t/13_io_backends.t at compile time: line 428 "package Test::CallbackError {" is the package-block syntax from perl 5.14 ("Invalid version format (non-numeric data)", syntax error). It is the only package block in lib/ and t/.
+
+Fix: write it as a plain package statement inside a bare block ({ package Test::CallbackError; ... }), same behaviour. Check: t/13 green, whole suite green; the hub smokes perl:5.12 after review.
+
+Fixed on branch k97, commit 587a833 (Parse t/13 on perl 5.12 (k97)), not merged, not pushed. t/13: Test::CallbackError is now a bare block with a package statement instead of the perl 5.14 package block; Changes: the test-suite bullet now names t/13 (as k94 did for k92). Checked on the host perl: prove -l t/13_io_backends.t PASS (35 tests); prove -lr t/ with io-k8s-p5/lib prepended to PERL5LIB PASS (87 files, 1136 tests; skips: t/11 and t/46, both live-only); dzil test PASS (89 files, 1185 tests; extra skip: release-changes_has_content). Still open: the hub run on perl 5.12.
