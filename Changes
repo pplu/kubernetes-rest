@@ -4,6 +4,10 @@ Revision history for Kubernetes-REST
 
  - Requires perl 5.012. MooX::Options needs Getopt::Long::Descriptive,
    which needs it from 0.117 on.
+ - Requires HTTP::Tiny 0.056, which was only recommended. It is core only
+   from perl 5.14, so on perl 5.12 Kubernetes::REST::HTTPTinyIO failed to
+   load with "Can't locate HTTP/Tiny.pm". 0.056 keeps a missing or
+   unreadable ssl_ca_file an error on perls whose core HTTP::Tiny is older.
  - kube_client prints a result that is a bare value, such as 0, with
    --output json instead of dying with "hash- or arrayref expected" under
    Cpanel::JSON::XS 4.40.

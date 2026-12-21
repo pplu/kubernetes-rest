@@ -22,12 +22,14 @@ requires 'Path::Tiny';
 requires 'Module::Runtime';
 requires 'namespace::clean';
 requires 'Throwable';
+# Kubernetes::REST::HTTPTinyIO, the backend without the LWP tree. A requires,
+# not left to core: HTTP::Tiny is core only from perl 5.14, below the 5.012
+# minimum above. From 0.055 on HTTP::Tiny dies when a custom CA file is missing
+# or unreadable; before, it fell back to the system bundle, so a mistyped
+# ssl_ca_file went unnoticed. 0.056 is the first release checked in its
+# source; first core in perl 5.24 (5.22 ships 0.054).
+requires 'HTTP::Tiny', '0.056';
 
-# Kubernetes::REST::HTTPTinyIO, the backend without the LWP tree. From 0.055 on
-# HTTP::Tiny dies when a custom CA file is missing or unreadable; before, it
-# fell back to the system bundle, so a mistyped ssl_ca_file went unnoticed.
-# 0.056 is the first release checked in its source; core since perl 5.24.
-recommends 'HTTP::Tiny', '0.056';
 # Debug helper named in the POD of Kubernetes::REST::LWPIO, never loaded.
 suggests 'LWP::ConsoleLogger';
 

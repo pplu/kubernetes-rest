@@ -39,7 +39,7 @@ has ssl_verify_server => (is => 'ro', isa => Bool, default => 1);
 
 Boolean. Whether to verify the server's SSL certificate. Defaults to true.
 
-The value drives both C<verify_SSL> of L<HTTP::Tiny> and the C<SSL_verify_mode> handed to L<IO::Socket::SSL> (C<SSL_VERIFY_PEER> or C<SSL_VERIFY_NONE>), so it covers the certificate chain and the hostname check together. Both are set explicitly; the backend does not rely on the L<HTTP::Tiny> default (on since 0.083). L<HTTP::Tiny> 0.056 or newer is recommended: older releases fall back silently to the system CA bundle when C<ssl_ca_file> is missing or unreadable, instead of dying.
+The value drives both C<verify_SSL> of L<HTTP::Tiny> and the C<SSL_verify_mode> handed to L<IO::Socket::SSL> (C<SSL_VERIFY_PEER> or C<SSL_VERIFY_NONE>), so it covers the certificate chain and the hostname check together. Both are set explicitly; the backend does not rely on the L<HTTP::Tiny> default (on since 0.083). This distribution requires L<HTTP::Tiny> 0.056 or newer: a missing or unreadable C<ssl_ca_file> then dies, where older releases fell back silently to the system CA bundle.
 
 =cut
 
