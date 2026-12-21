@@ -2,6 +2,8 @@ Revision history for Kubernetes-REST
 
 {{$NEXT}}
 
+ - Requires perl 5.012. MooX::Options needs Getopt::Long::Descriptive,
+   which needs it from 0.117 on.
  - kube_client prints a result that is a bare value, such as 0, with
    --output json instead of dying with "hash- or arrayref expected" under
    Cpanel::JSON::XS 4.40.

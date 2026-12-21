@@ -1,5 +1,6 @@
-# The code uses the defined-or operator (//); 5.010 is also what IO::K8s asks.
-requires 'perl', '5.010';
+# MooX::Options needs Getopt::Long::Descriptive, which needs perl 5.012;
+# IO::K8s asks the same.
+requires 'perl', '5.012';
 
 requires 'LWP::UserAgent';
 requires 'LWP::Protocol::https';
