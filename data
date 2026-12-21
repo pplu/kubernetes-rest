@@ -1,0 +1,20 @@
+---
+class: standard
+completed: 2026-12-21T05:41:13Z
+created: 2026-12-21T05:31:00Z
+id: 96
+priority: high
+started: 2026-12-21T05:31:57Z
+status: done
+tags:
+- perl-minimum
+- release
+title: 'HTTP::Tiny only recommended: HTTPTinyIO and five tests fail on perl 5.12'
+updated: 2026-12-21T05:41:13Z
+---
+
+Kubernetes-REST requires perl 5.012 now (maintainer decision 2026-12-21). HTTP::Tiny is core only from perl 5.14; the cpanfile lists it only as recommends (0.056). On perl:5.12 Kubernetes::REST::HTTPTinyIO cannot load, and t/01_load.t, t/13_io_backends.t, t/24_encoding.t, t/80_warning_headers.t and t/83_inline_ca_trust.t fail with "Cannot locate HTTP/Tiny.pm" (hub smoke 2026-12-21).
+
+Fix (maintainer decision): requires HTTP::Tiny in the cpanfile, so it is installed on 5.12 and costs nothing from 5.14 on. Keep what the 0.056 recommends says (custom CA file handling) consistent: either requires HTTP::Tiny 0.056 or requires plain plus the version reasoning kept; say which and why. Changes entry under {{$NEXT}}. Check: suite green; the hub smokes perl:5.12 after review.
+
+Commit 9f5b15d on branch k96 (not merged, not pushed): cpanfile requires HTTP::Tiny 0.056 instead of recommends; the 0.056 floor is our choice (maintainer decided only 'requires') so a missing/unreadable ssl_ca_file stays an error on perl 5.14-5.22, whose core HTTP::Tiny is older (0.056 first core in 5.24). HTTPTinyIO POD sentence and Changes bullet updated. Verified on perl 5.40.1: prove -lr t/ PASS (87 files, 1136 tests; t/11, t/46 live tests skipped, env unset), dzil test PASS, built META.json runtime requires HTTP::Tiny 0.056. Open: perl 5.12 smoke by the hub.
