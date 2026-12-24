@@ -1,0 +1,15 @@
+---
+class: standard
+completed: 2026-12-24T03:09:35Z
+created: 2026-12-24T01:56:17Z
+id: 98
+priority: high
+started: 2026-12-24T01:59:03Z
+status: done
+title: 'Client: refuse redirects'
+updated: 2026-12-24T03:09:35Z
+---
+
+3xx is an APIError with status and target origin; LWPIO and HTTPTinyIO do not follow. t/90_no_redirects.t, full suite green. Uncommitted.
+
+Added: 401/407 behaviour documented and tested, trailing slash test; token trimmed, control characters refused, Authorization redacted in error bodies; Secret values no longer in inflate errors. t/90, t/91, full suite 1166 green. Uncommitted.
