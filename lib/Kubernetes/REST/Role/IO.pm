@@ -104,6 +104,20 @@ ordinary-looking response, or as a truncated 200, must map it to 599 itself.
 
 =item *
 
+B<A backend should not send a credential with a control character in it>, and
+should cut the C<Authorization> value it sent out of the text of an error. Both
+shipped backends answer such a request with status 599 without sending it, and
+replace the value, and the token alone, with C<[redacted]> in the body of a
+response of status 300 and up.
+
+=item *
+
+B<A backend must not follow redirects.> The request carries the credentials
+and, for a write, the object. A 3xx response is returned as it is, like any
+other status, and the response check dies on it.
+
+=item *
+
 B<Every other status is the API server's answer> and is returned unchanged,
 C<500> and C<502> included. The backend does not retry it, rewrite it or
 turn it into an exception. Only the status values from the HTTP library's own
@@ -129,6 +143,45 @@ C<599> and whose C<body> is the message the backend put in C<content>. A
 caller tells a transport failure from an answer of the server by that code.
 
 =cut
+
+# Why the request must not be sent, or nothing: a control character or line
+# break in a credential header. Said without the value, which the HTTP
+# libraries' own complaint quotes.
+sub _authorization_refusal {
+    my ($self, $req) = @_;
+    my $headers = $req->headers;
+    for my $name (grep { /\A(?:proxy-)?authorization\z/i } keys %$headers) {
+        return "$name header holds a control character or line break, request not sent"
+            if ($headers->{$name} // '') =~ /[\x00-\x1f\x7f]/;
+    }
+    return;
+}
+
+# The response with every credential that was sent cut out of the body of an
+# error or redirect: a server or proxy may echo the request.
+sub _redact_response {
+    my ($self, $req, $response) = @_;
+    return $response unless $response->status >= 300;
+    my $content = $response->content;
+    return $response unless defined $content && length $content;
+    my $headers = $req->headers;
+    my $found = 0;
+    for my $name (grep { /\A(?:proxy-)?authorization\z/i } keys %$headers) {
+        my $value = $headers->{$name} // next;
+        # The whole value, then the credential without its scheme - unless it
+        # is so short that it would hit ordinary text.
+        my ($credential) = $value =~ /\A\S+\s+(.+)\z/s;
+        for my $secret ($value, grep { defined && length >= 6 } $credential) {
+            $found += $content =~ s/\Q$secret\E/[redacted]/g if length $secret;
+        }
+    }
+    return $response unless $found;
+    return ref($response)->new(
+        status  => $response->status,
+        content => $content,
+        headers => $response->headers,
+    );
+}
 
 requires 'call';
 

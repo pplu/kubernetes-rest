@@ -160,6 +160,7 @@ has ua => (is => 'ro', lazy => 1, default => sub {
     return LWP::UserAgent->new(
       agent => 'Kubernetes::REST Perl Client ' . ($Kubernetes::REST::VERSION // 'dev'),
       timeout => $self->timeout,
+      max_redirect => 0,
       ssl_opts => \%ssl_opts,
     );
 });
@@ -167,6 +168,16 @@ has ua => (is => 'ro', lazy => 1, default => sub {
 =attr ua
 
 The underlying L<LWP::UserAgent> instance. Access this to attach middleware such as L<LWP::ConsoleLogger> for HTTP debugging.
+
+No request follows a redirect: the one built here has C<max_redirect =E<gt> 0>,
+and one passed to the constructor has it set to 0 for the duration of each
+L</call> and L</call_streaming>, its own setting restored afterwards. A 3xx
+response is returned as it is; L<Kubernetes::REST/check_response> dies on it.
+
+C<max_redirect =E<gt> 0> also turns off the retry L<LWP::UserAgent> makes after
+a C<401> or C<407> with the credentials set through its C<credentials> method:
+the C<401> or C<407> is returned as it is. Credentials for the API server
+belong in L<Kubernetes::REST/credentials>.
 
 =cut
 
@@ -185,6 +196,10 @@ The response's headers are filled in, so a C<Warning> header of the API server r
 
 =cut
 
+    if (my $why = $self->_authorization_refusal($req)) {
+      return Kubernetes::REST::HTTPResponse->new( status => 599, content => $why );
+    }
+
     my $http_req = HTTP::Request->new(
       $req->method,
       $req->url,
@@ -192,9 +207,13 @@ The response's headers are filled in, so a C<Warning> header of the API server r
       $req->content,
     );
 
-    my $res = $self->ua->request($http_req);
+    # Never follow a redirect with the request's credentials, with a ua passed
+    # in either.
+    my $ua = $self->ua;
+    local $ua->{max_redirect} = 0;
+    my $res = $ua->request($http_req);
 
-    return $self->_response($res, $req->method);
+    return $self->_redact_response($req, $self->_response($res, $req->method));
   }
 
 sub call_streaming {
@@ -212,6 +231,10 @@ Transport failures, a transfer cut off in the middle of the body included, come 
 
 =cut
 
+    if (my $why = $self->_authorization_refusal($req)) {
+      return Kubernetes::REST::HTTPResponse->new( status => 599, content => $why );
+    }
+
     my $http_req = HTTP::Request->new(
       $req->method,
       $req->url,
@@ -223,7 +246,9 @@ Transport failures, a transfer cut off in the middle of the body included, come 
     # the transfer, and rethrow it untouched once the request is over.
     my ( $failed, $error );
     my $received = 0;
-    my $res = $self->ua->request($http_req, sub {
+    my $ua = $self->ua;
+    local $ua->{max_redirect} = 0;
+    my $res = $ua->request($http_req, sub {
       my ($chunk) = @_;
       return if $failed;
       $received += length $chunk;
@@ -235,7 +260,8 @@ Transport failures, a transfer cut off in the middle of the body included, come 
 
     die $error if $failed;
 
-    return $self->_response($res, $req->method, $received);
+    return $self->_redact_response($req,
+      $self->_response($res, $req->method, $received));
   }
 
 # charset => 'none' undoes Content-Encoding (gzip et al) but leaves the charset

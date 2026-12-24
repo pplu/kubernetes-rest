@@ -152,6 +152,7 @@ has ua => (is => 'ro', lazy => 1, default => sub {
     return HTTP::Tiny->new(
       agent => 'Kubernetes::REST Perl Client ' . ($Kubernetes::REST::VERSION // 'dev'),
       timeout => $self->timeout,
+      max_redirect => 0,
       verify_SSL => $self->ssl_verify_server ? 1 : 0,
       SSL_options => \%options,
     );
@@ -160,6 +161,11 @@ has ua => (is => 'ro', lazy => 1, default => sub {
 =attr ua
 
 The underlying L<HTTP::Tiny> instance.
+
+No request follows a redirect: the one built here has C<max_redirect =E<gt> 0>,
+and one passed to the constructor has it set to 0 for the duration of each
+L</call> and L</call_streaming>, its own setting restored afterwards. A 3xx
+response is returned as it is; L<Kubernetes::REST/check_response> dies on it.
 
 =cut
 
@@ -178,7 +184,15 @@ The response's headers are filled in, so a C<Warning> header of the API server r
 
 =cut
 
-    my $res = $self->ua->request(
+    if (my $why = $self->_authorization_refusal($req)) {
+      return Kubernetes::REST::HTTPResponse->new( status => 599, content => $why );
+    }
+
+    # Never follow a redirect with the request's credentials or body, with a ua
+    # passed in either.
+    my $ua = $self->ua;
+    local $ua->{max_redirect} = 0;
+    my $res = $ua->request(
       $req->method,
       $req->url,
       {
@@ -187,11 +201,11 @@ The response's headers are filled in, so a C<Warning> header of the API server r
       }
     );
 
-    return Kubernetes::REST::HTTPResponse->new(
+    return $self->_redact_response($req, Kubernetes::REST::HTTPResponse->new(
        status => $res->{ status },
        (defined $res->{ content })?( content => $res->{ content } ) : (),
        headers => $self->_headers($res->{ headers }),
-    );
+    ));
   }
 
 sub call_streaming {
@@ -209,10 +223,16 @@ Transport failures come back as status C<599>. If the callback dies, the transfe
 
 =cut
 
+    if (my $why = $self->_authorization_refusal($req)) {
+      return Kubernetes::REST::HTTPResponse->new( status => 599, content => $why );
+    }
+
     # HTTP::Tiny turns a die in data_callback into a 599; keep the original
     # exception and rethrow it unchanged after the request.
     my ( $failed, $error );
-    my $res = $self->ua->request(
+    my $ua = $self->ua;
+    local $ua->{max_redirect} = 0;
+    my $res = $ua->request(
       $req->method,
       $req->url,
       {
@@ -229,11 +249,11 @@ Transport failures come back as status C<599>. If the callback dies, the transfe
 
     die $error if $failed;
 
-    return Kubernetes::REST::HTTPResponse->new(
+    return $self->_redact_response($req, Kubernetes::REST::HTTPResponse->new(
        status => $res->{ status },
        (defined $res->{ content })?( content => $res->{ content } ) : (),
        headers => $self->_headers($res->{ headers }),
-    );
+    ));
   }
 
 # HTTP::Tiny's headers - lowercased names, a string for a header that came
