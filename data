@@ -1,0 +1,18 @@
+---
+class: standard
+completed: 2026-12-24T08:15:17Z
+created: 2026-12-15T04:07:08Z
+id: 95
+priority: medium
+started: 2026-12-24T08:06:24Z
+status: done
+tags:
+- cli
+title: 'kube_client: format_output stirbt bei einem Ergebnis, das ein ungesegneter
+  Hash- oder Array-Ref ist'
+updated: 2026-12-24T08:15:17Z
+---
+
+Found during k93: format_output in lib/Kubernetes/REST/CLI.pm tests `ref($r) && $r->can(...)`. On an unblessed hash or array ref, ->can dies ("Can't call method can on unblessed reference"). Check whether a command can yield such a result. If so: test red, then guard with Scalar::Util::blessed.
+
+Reachable via kube_client raw k8s default_resource_map; fixed with blessed, uncommitted in worktree .claude/worktrees/nacht (branch nacht-2026-12-24); 89 files / 1167 tests green (mock).
