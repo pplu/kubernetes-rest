@@ -1,5 +1,7 @@
 Revision history for Kubernetes-REST
 
+{{$NEXT}}
+
 1.115     2026-12-29 22:03:13Z
 
  - Security: no request follows a redirect any more. Kubernetes::REST::LWPIO

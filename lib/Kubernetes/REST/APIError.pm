@@ -1,5 +1,5 @@
 package Kubernetes::REST::APIError;
-our $VERSION = '1.115';
+our $VERSION = '1.116';
 # ABSTRACT: An HTTP error status answered by the Kubernetes API
 use Moo;
 use Carp ();
